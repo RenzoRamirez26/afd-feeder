@@ -68,6 +68,8 @@ More: the [mechanical elevation and feeder-to-phone sketch](docs/diagrams/tank_f
 | 🎉 | **ESP32 firmware** | Non-blocking dispense state machine, jam detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
 | 🎉 | **Hardware abstraction layer** | One `#define` flips the firmware between simulated and real hardware. CI compiles both. |
 | 🎉 | **API contract test** | `tests/test_api_contract.py` runs the simulator and checks every endpoint on each push. |
+| 🎉 | **Dashboard themes (Pico/Alpine variants)** | Auto / Light / Dark / Aquarium selector in the Pico.css and Alpine.js dashboard variants, remembered per browser. |
+| 🔧 | **Telemetry: Grafana + InfluxDB stack and bridge (laptop/Pi, not the ESP32)** | `software/telemetry/`: Docker stack plus `bridge.py`, which polls `/api/status` into InfluxDB for a provisioned Grafana dashboard. History and alerts only; control stays on the phone dashboard. |
 | 🎉 | **Mathematical model** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
 | 🎉 | **Parametric CAD** | CadQuery scripts export STEP/STL for the disc, valve plate and funnel, plus an orthographic drawing. |
 | 🔧 | **Remaining CAD** | Lower valve plate, support cylinder, housing, motor mounts: not modelled yet. |
@@ -93,6 +95,8 @@ Open <http://localhost:8080>, press **Dispense now**, and watch the hopper weigh
 | `make test` | API contract test against the simulator | `pip install pytest` |
 | `make lint` | Ruff over the Python | `pip install ruff` |
 | `make embed` | Bake `index.html` into `dashboard_html.h` for the firmware | – |
+| `make telemetry-up` / `make telemetry-down` | Start / stop InfluxDB + Grafana at <http://localhost:3000> (admin/admin) | Docker Desktop |
+| `make bridge` | Poll the feeder into InfluxDB every 10 s (`BRIDGE_ARGS="--feeder http://<esp32-ip>"`) | `make telemetry-up` |
 | `make cad` | Regenerate STEP/STL exports and previews | `pip install cadquery` |
 | `make docs` | Regenerate architecture diagram, BOM and drawing | `pip install reportlab matplotlib` |
 
@@ -126,7 +130,8 @@ touches it. Change dashboard, simulator and firmware together, in one commit.
 ## Repository layout
 
 ```
-software/      firmware (ESP32), dashboard (HTML), simulated feeder (Python)   -> software/README.md
+software/      firmware (ESP32), dashboard (HTML + variants), simulated feeder,   -> software/README.md
+               telemetry (Grafana + InfluxDB stack and bridge, off-board)       -> software/telemetry/README.md
 cad/           parametric CAD scripts (CadQuery) and their STEP/STL exports     -> cad/README.md
 hardware/      schematic and PCB (KiCad), when they exist
 tests/         API contract test, run by CI against the simulator

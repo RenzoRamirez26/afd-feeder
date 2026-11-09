@@ -18,6 +18,7 @@ afd_software/
      secrets.h.example          copy to secrets.h; holds Wi-Fi and dashboard password
      dashboard_html.h           generated from dashboard/index.html
   tools/embed_dashboard.py      regenerates dashboard_html.h
+  telemetry/                    Grafana + InfluxDB in Docker and bridge.py (history, off-board) -> telemetry/README.md
 ```
 
 ## 1. Run the demo on your computer (two minutes)

@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
       - run: pip install pytest ruff
-      - run: ruff check software/sim software/tools cad/scripts docs tests
+      - run: ruff check software/sim software/tools software/telemetry cad/scripts docs tests
       - run: python -m pytest -q tests
 
   firmware:

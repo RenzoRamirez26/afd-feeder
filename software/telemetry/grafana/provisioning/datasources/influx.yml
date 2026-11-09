@@ -1,0 +1,18 @@
+# Grafana data source, provisioned at start-up. Matches docker-compose.yml.
+apiVersion: 1
+
+datasources:
+  - name: InfluxDB
+    uid: influxdb-afd
+    type: influxdb
+    access: proxy
+    url: http://influxdb:8086
+    isDefault: true
+    editable: true
+    jsonData:
+      version: Flux
+      organization: afd
+      defaultBucket: feeder
+      tlsSkipVerify: true
+    secureJsonData:
+      token: afd-dev-token
