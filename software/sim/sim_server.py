@@ -6,6 +6,7 @@ and answers the same HTTP API, with simulated hardware behind it.
 Run:    python sim_server.py                 # http://localhost:8080, no password
         python sim_server.py --password fish # ask for a password (any username)
         python sim_server.py --port 9000 --speed 60   # 60x faster clock for demos
+        python sim_server.py --dashboard ../dashboard/variants/grafana.html   # serve a variant at /
 
 Then open http://localhost:8080 on this computer, or http://<this computer's
 address>:8080 from a phone on the same Wi-Fi.
@@ -21,11 +22,13 @@ so the dashboard needs no changes when the real board replaces this script.
   POST /api/sim/refill        (sim only) fill the hopper
   POST /api/sim/empty         (sim only) pour the food out of the hopper
   POST /api/sim/jam           (sim only) make the next cycle jam
+  GET  /variants/<name>.html  (sim only) an alternative dashboard from dashboard/variants/
 """
 
 import argparse
 import base64
 import json
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -34,6 +37,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DASHBOARD = HERE.parent / "dashboard" / "index.html"
+VARIANTS = HERE.parent / "dashboard" / "variants"
+VARIANT_PATH = re.compile(r"/variants/([A-Za-z0-9_-]+)\.html")   # no slashes or dots: no path traversal
 
 # ---------------------------------------------------------------- physics --
 # Same numbers as the mathematical model report (AFD-00x). Change here, and
@@ -223,6 +228,7 @@ class Feeder:
 class Handler(BaseHTTPRequestHandler):
     feeder: Feeder = None
     password: str = None
+    dashboard: Path = DASHBOARD      # the HTML served at /
 
     def log_message(self, fmt, *args):  # quieter log: only API writes
         if self.command == "POST":
@@ -256,16 +262,25 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _html(self, body):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
     def do_GET(self):
         if not self._authed():
             return self._deny()
         if self.path in ("/", "/index.html"):
-            body = DASHBOARD.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
+            self._html(self.dashboard.read_bytes())
+        elif self.path.startswith("/variants/"):
+            m = VARIANT_PATH.fullmatch(self.path)
+            f = VARIANTS / (m.group(1) + ".html") if m else None
+            if f is not None and f.is_file():
+                self._html(f.read_bytes())
+            else:
+                self._json(404, {"error": "not found"})
         elif self.path == "/api/status":
             self._json(200, self.feeder.status())
         elif self.path == "/api/schedule":
@@ -307,15 +322,20 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--password", default=None, help="require this password (any username)")
     ap.add_argument("--speed", type=float, default=1.0, help="feeder clock speed multiplier, e.g. 60")
+    ap.add_argument("--dashboard", default=None, metavar="HTML",
+                    help="HTML file to serve at / instead of dashboard/index.html, e.g. a file from dashboard/variants/")
     args = ap.parse_args()
 
-    if not DASHBOARD.exists():
-        raise SystemExit(f"dashboard not found at {DASHBOARD}")
+    dashboard = Path(args.dashboard).resolve() if args.dashboard else DASHBOARD
+    if not dashboard.is_file():
+        raise SystemExit(f"dashboard not found at {dashboard}")
     Handler.feeder = Feeder(speed=args.speed)
     Handler.password = args.password
+    Handler.dashboard = dashboard
     srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print(f"Simulated feeder on http://localhost:{args.port}  "
           f"(password {'ON' if args.password else 'off'}, clock x{args.speed:g}). Ctrl-C to stop.")
+    print(f"Serving {dashboard.name} at /; variants at /variants/<name>.html")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

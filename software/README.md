@@ -7,6 +7,7 @@ and the firmware itself can run on a bare ESP32 with simulated sensors and motor
 ```
 afd_software/
   dashboard/index.html          the web dashboard (one file, no build step)
+  dashboard/variants/           alternative looks for the same API: grafana, pico, alpine
   sim/sim_server.py             simulated feeder: serves the dashboard + the API
   firmware/afd_firmware/        ESP32 sketch
      afd_firmware.ino           Wi-Fi, web server, scheduler, dispense state machine
@@ -96,6 +97,31 @@ Times are ISO 8601 in the feeder's local time zone (`TZ_INFO` in `config.h`).
 Edit `dashboard/index.html`, refresh the browser (the simulator serves the file
 live). When you are happy, run `python tools/embed_dashboard.py` and reflash so
 the ESP32 carries the new page.
+
+## Dashboard variants
+
+`dashboard/index.html` is the default. Three alternative takes live in
+`dashboard/variants/`. Each is one self-contained file that speaks the same API,
+so any of them can be embedded in the firmware instead of the default.
+
+| File | Approach | Size | Notes |
+|---|---|---|---|
+| `variants/grafana.html` | Vanilla JS, Grafana-style panel grid | ~26 KB | Stat tiles with thresholds, a battery gauge, and a 5-minute hopper-mass time series sampled by the browser |
+| `variants/pico.html` | Vanilla JS + Pico.css as the design layer | ~86 KB | Semantic HTML styled by the classless Pico v2.0.6 build (inlined, MIT); same JS as `index.html` |
+| `variants/alpine.html` | Alpine.js, declarative bindings | ~63 KB | Same look as `index.html`; state bound with `x-text` / `:class` / `x-for`; Alpine 3.14.1 inlined (MIT) |
+
+While the simulator runs, every variant is also served at
+`http://localhost:8080/variants/<name>.html`, so they can be compared side by side.
+To serve one at `/`, or to embed it in the firmware instead of `index.html`:
+
+```
+make sim DASH=variants/grafana.html
+make embed DASH=variants/grafana.html      # then reflash
+```
+
+The vendored libraries are inlined verbatim between comment markers at the top of
+`pico.html` and the bottom of `alpine.html`; to upgrade one, replace that block
+with the newer release.
 
 ## Security notes
 

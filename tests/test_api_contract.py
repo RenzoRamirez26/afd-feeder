@@ -16,6 +16,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 SIM = ROOT / "software" / "sim" / "sim_server.py"
+DASHBOARDS = ROOT / "software" / "dashboard"
+VARIANTS = ["grafana", "pico", "alpine"]
+API_PATHS = ["/api/status", "/api/dispense", "/api/schedule", "/api/tare",
+             "/api/sim/refill", "/api/sim/empty", "/api/sim/jam"]
 
 STATUS_FIELDS = {
     "sim": bool, "time": str, "levelPct": (int, float), "hopperGrams": (int, float),
@@ -125,6 +129,27 @@ def test_dashboard_is_served_and_embedded_header_is_current(sim):
     with urllib.request.urlopen(sim + "/", timeout=5) as r:
         page = r.read().decode()
     assert page.lstrip().startswith("<!doctype html>")
-    html = (ROOT / "software/dashboard/index.html").read_text(encoding="utf-8")
+    # the firmware may embed index.html or any variant, but it must be byte-for-byte current
+    candidates = [DASHBOARDS / "index.html", *sorted((DASHBOARDS / "variants").glob("*.html"))]
     header = (ROOT / "software/firmware/afd_firmware/dashboard_html.h").read_text(encoding="utf-8")
-    assert html in header, "run `make embed`: dashboard_html.h is out of date"
+    assert any(f.read_text(encoding="utf-8") in header for f in candidates), \
+        "run `make embed`: dashboard_html.h matches no dashboard file"
+
+
+@pytest.mark.parametrize("name", VARIANTS)
+def test_dashboard_variant_is_served_and_speaks_the_same_api(sim, name):
+    with urllib.request.urlopen(f"{sim}/variants/{name}.html", timeout=5) as r:
+        assert r.headers.get_content_type() == "text/html"
+        page = r.read().decode()
+    assert page.lstrip().startswith("<!doctype html>")
+    assert page == (DASHBOARDS / "variants" / f"{name}.html").read_text(encoding="utf-8")
+    for path in API_PATHS:
+        assert path in page, f"{name}.html does not use {path}"
+    for label in ("Tare empty hopper", "Refill (sim)", "Empty (sim)", "Inject jam (sim)", "Dispense now"):
+        assert label in page, f"{name}.html lacks the {label!r} control"
+
+
+def test_unknown_or_traversing_variant_paths_are_rejected(sim):
+    assert call(sim, "/variants/nope.html")[0] == 404
+    assert call(sim, "/variants/../index.html")[0] == 404
+    assert call(sim, "/variants/grafana.html/../../sim/sim_server.py")[0] == 404
