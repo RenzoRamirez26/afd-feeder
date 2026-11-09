@@ -126,6 +126,27 @@ def test_empty_refill_and_tare_behave_like_a_real_load_cell(sim):
     assert abs(call(sim, "/api/status")[1]["hopperGrams"] - full) < 5
 
 
+def test_history_has_minute_samples_oldest_first_and_records_a_dispense(sim):
+    code, h = call(sim, "/api/history")
+    assert code == 200 and h["intervalSec"] == 60
+    samples = h["samples"]
+    assert isinstance(samples, list) and len(samples) >= 2
+    for s in samples:
+        assert isinstance(s, dict) and set(s) == {"t", "g", "v"}
+        assert isinstance(s["t"], str) and isinstance(s["g"], (int, float)) and isinstance(s["v"], (int, float))
+    assert [s["t"] for s in samples] == sorted(s["t"] for s in samples), "samples must be oldest first"
+    assert len(samples) <= 1440
+    # a dispense adds a sample at the start and at the end of the cycle, so it shows as a step down
+    before = call(sim, "/api/status")[1]["hopperGrams"]
+    assert call(sim, "/api/dispense", "POST")[0] == 200
+    time.sleep(1.5)  # 9.5 s cycle at 20x
+    after = call(sim, "/api/history")[1]["samples"]
+    new = [s for s in after if s["t"] > samples[-1]["t"]]
+    assert len(new) >= 2, "expected start- and end-of-cycle samples"
+    assert after[-1]["g"] < before - 5, "newest sample should be a portion lower than the level before"
+    assert any(a["g"] - b["g"] > 5 for a, b in zip(new, new[1:], strict=False)), "the dispense should show as a step"
+
+
 def test_dashboard_is_served_and_embedded_header_is_current(sim):
     with urllib.request.urlopen(sim + "/", timeout=5) as r:
         page = r.read().decode()

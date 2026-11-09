@@ -8,6 +8,9 @@
     - Serves the dashboard and the JSON API (same contract as sim/sim_server.py)
     - Runs the feeding schedule and a non-blocking dispense state machine
     - Detects a jammed valve, locks out on low battery, persists the schedule
+    - Keeps 24 h of history in RAM (1440 one-minute samples of hopper grams and battery,
+      plus one at the start and end of every cycle; 12 bytes each, about 17 KB) and serves it at GET /api/history
+      as {intervalSec, samples:[{t,g,v}]}, streamed so no large JSON document is built
     - Optional HTTP Basic login for the dashboard (secrets.h)
 
   Build setup:
@@ -60,6 +63,25 @@ bool      timeSynced   = false;
 bool      apMode       = false;
 
 static inline bool isNaNf(float v) { return v != v; }   // portable NaN test
+
+// ------------------------------------------------------------- history --
+// Ring of the last 24 h: one sample a minute plus one at the start and end of each cycle. Lost on
+// reboot; RAM cost is HISTORY_MAX x 12 bytes = about 17 KB, which the ESP32 can spare.
+struct HistorySample { uint32_t epoch; float grams; float volts; };
+const int HISTORY_MAX = 1440;
+const uint32_t HISTORY_INTERVAL_MS = 60000UL;
+HistorySample history[HISTORY_MAX];
+int historyHead = 0, historyCount = 0;       // next write slot; samples in the ring
+uint32_t lastHistoryMs = 0;
+
+void historyPush() {
+  HistorySample &s = history[historyHead];
+  s.epoch = (uint32_t)time(nullptr);
+  s.grams = isNaNf(lastGrams) ? 0.0f : lastGrams;
+  s.volts = hal_batteryVolts();
+  historyHead = (historyHead + 1) % HISTORY_MAX;
+  if (historyCount < HISTORY_MAX) historyCount++;
+}
 
 const char *phaseName(Phase p) {
   switch (p) {
@@ -140,6 +162,7 @@ bool startDispense(const char *source, String &err) {
   lastError = "";
   gramsBefore = hal_readGrams();
   phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = STEPS_PER_INDEX;
+  historyPush();                                   // level just before the portion leaves
   Serial.printf("[cycle] start (%s)\n", source);
   return true;
 }
@@ -203,6 +226,7 @@ void runCycle() {
       float after = hal_readGrams();
       if (!isNaNf(after) && !isNaNf(gramsBefore)) lastPortion = gramsBefore - after;
       lastGrams = after; lastDispense = time(nullptr); phase = IDLE;
+      historyPush();                                   // the drop shows as a clean step
       Serial.printf("[cycle] done: %.1f g dispensed, %.0f g left\n", lastPortion, after);
       break;
     }
@@ -269,6 +293,29 @@ void handleStatus() {
   doc["apMode"]       = apMode;
   fillSchedule(doc["schedule"].to<JsonArray>());
   sendJson(200, doc);
+}
+
+// Streams {"intervalSec":60,"samples":[{"t":"...","g":..,"v":..},...]} oldest first in
+// chunks, so 1440 samples never sit in one ArduinoJson document (which would need ~100 KB).
+void handleHistory() {
+  if (!authed()) return;
+  server.sendHeader("Cache-Control", "no-store");
+  server.setContentLength(CONTENT_LENGTH_UNKNOWN);          // chunked transfer
+  server.send(200, "application/json", "");
+  String chunk; chunk.reserve(4096);
+  chunk = "{\"intervalSec\":60,\"samples\":[";
+  int start = (historyHead - historyCount + HISTORY_MAX) % HISTORY_MAX;
+  for (int i = 0; i < historyCount; i++) {
+    const HistorySample &s = history[(start + i) % HISTORY_MAX];
+    char buf[80];
+    snprintf(buf, sizeof buf, "%s{\"t\":\"%s\",\"g\":%.1f,\"v\":%.2f}",
+             i ? "," : "", isoTime((time_t)s.epoch).c_str(), s.grams, s.volts);
+    chunk += buf;
+    if (chunk.length() > 3500) { server.sendContent(chunk); chunk = ""; }
+  }
+  chunk += "]}";
+  server.sendContent(chunk);
+  server.sendContent("");                                  // terminates the chunked body
 }
 
 void handleDispense() {
@@ -345,10 +392,13 @@ void setup() {
   server.on("/api/dispense",  HTTP_POST, handleDispense);
   server.on("/api/schedule",  HTTP_GET,  handleScheduleGet);
   server.on("/api/schedule",  HTTP_POST, handleSchedulePost);
+  server.on("/api/history",   HTTP_GET,  handleHistory);
   server.on("/api/tare",      HTTP_POST, handleTare);
   server.onNotFound(handleNotFound);
   server.begin();
   lastGrams = hal_readGrams();
+  historyPush();                                   // first history point at boot
+  lastHistoryMs = millis();
 }
 
 void loop() {
@@ -356,6 +406,13 @@ void loop() {
   runCycle();
   checkSchedule();
   hal_tick(millis(), valveOpen, motorDuty);
+
+  // history: one sample a minute, taken between cycles (the WEIGH phase adds its own)
+  if (phase == IDLE && millis() - lastHistoryMs >= HISTORY_INTERVAL_MS) {
+    lastHistoryMs = millis();
+    lastGrams = hal_readGrams();
+    historyPush();
+  }
 
   // once NTP lands, note it and push the time into the RTC so it survives offline
   static uint32_t lastSyncCheck = 0;

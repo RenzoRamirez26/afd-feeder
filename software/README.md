@@ -88,6 +88,7 @@ The dashboard, the simulator and the firmware all use this. Keep them in step.
 | POST | `/api/dispense` | | `{ok}` or 409 `{ok:false, error}` |
 | GET | `/api/schedule` | | `[{time:"HH:MM", on:true}, ...]` |
 | POST | `/api/schedule` | the same list | `{ok}` or 400 |
+| GET | `/api/history` | | `{intervalSec: 60, samples: [{t, g, v}, ...]}`: up to 24 h of one-minute samples plus one at the start and end of each dispense, oldest first (`t` ISO time, `g` hopper grams, `v` battery volts) |
 | POST | `/api/tare` | | `{ok}` |
 | POST | `/api/sim/refill`, `/api/sim/empty`, `/api/sim/jam` | | simulator only |
 

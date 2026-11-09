@@ -17,6 +17,10 @@ so the dashboard needs no changes when the real board replaces this script.
   GET  /api/status            feeder state as JSON
   POST /api/dispense          start one feed cycle (409 if busy or locked out)
   GET  /api/schedule          [{time:"HH:MM", on:true}, ...]
+  GET  /api/history           last 24 h, one sample a minute of feeder time plus one at the start
+                              and end of each dispense: {intervalSec: 60, samples: [{t, g, v}, ...]} oldest
+                              first (t ISO time, g hopper grams, v battery volts); seeded with a
+                              plausible previous day at start-up so the chart is never empty
   POST /api/schedule          replace the schedule with the posted list
   POST /api/tare              zero the load cell with the hopper empty
   POST /api/sim/refill        (sim only) fill the hopper
@@ -31,6 +35,7 @@ import json
 import re
 import threading
 import time
+from collections import deque
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -52,6 +57,8 @@ BATTERY_EMPTY_V = 6.0
 BATTERY_LOW_V = 6.6         # lockout threshold (3.3 V per cell)
 BATTERY_DAYS = 7.0          # days from full to empty with 4 feedings/day
 LOADCELL_NOISE_G = 0.12     # HX711 rms noise in grams (10 kg cell)
+HISTORY_MAX = 1440          # 24 h of one-minute samples, same as the firmware's RAM ring
+HISTORY_INTERVAL_S = 60     # seconds of feeder time between samples
 
 # Dispense state machine timing, in seconds of feeder time.
 PHASES = [("open valve", 0.6), ("spin up", 1.5), ("scatter", 3.0),
@@ -80,6 +87,9 @@ class Feeder:
         self.last_minute_checked = None
         self.schedule = [{"time": "08:00", "on": True}, {"time": "13:00", "on": True},
                          {"time": "18:00", "on": True}, {"time": "22:00", "on": False}]
+        self.history = deque(maxlen=HISTORY_MAX)   # [{t, g, v}], oldest first
+        self.last_sample = None                    # feeder time of the last minute sample
+        self._seed_history()
         threading.Thread(target=self._run, daemon=True).start()
 
     # -- time --
@@ -113,6 +123,7 @@ class Feeder:
             self.last_error = None
             self.phase_index = 0
             self._enter_phase()
+            self._sample(self.now())        # level just before the portion leaves
             print(f"[{self.now():%H:%M:%S}] dispense started ({source})")
             return True, None
 
@@ -134,6 +145,48 @@ class Feeder:
     def empty(self):
         with self.lock:
             self.grams = 0.0
+
+    # -- history --
+    def _reading(self):
+        """What the load cell reports, before noise (same formula as status())."""
+        return HOPPER_TARE_G + self.grams - self.tare_offset
+
+    def _sample(self, now):
+        """Append one history sample. Caller holds the lock."""
+        import random
+        self.history.append({"t": now.isoformat(timespec="seconds"),
+                             "g": round(self._reading() + random.gauss(0, LOADCELL_NOISE_G), 1),
+                             "v": round(self.battery, 2)})
+        self.last_sample = now
+
+    def _seed_history(self):
+        """Invent the previous 24 h: the hopper held one portion more before each scheduled
+        feeding that has already happened, the battery was a little fuller, plus load-cell noise."""
+        import random
+        now = self.now()
+        start = now - timedelta(seconds=HISTORY_MAX * HISTORY_INTERVAL_S)
+        times = [s["time"] for s in self.schedule if s["on"]]
+        grams = self.grams
+        for i in range(HISTORY_MAX):                    # count the feedings in the window, backwards
+            t = start + timedelta(seconds=i * HISTORY_INTERVAL_S)
+            if t.strftime("%H:%M") in times:
+                grams += PORTION_G
+        grams = min(grams, HOPPER_FULL_G)
+        drain_per_s = (BATTERY_FULL_V - BATTERY_EMPTY_V) / (BATTERY_DAYS * 86400)
+        for i in range(HISTORY_MAX):
+            t = start + timedelta(seconds=i * HISTORY_INTERVAL_S)
+            if t.strftime("%H:%M") in times:
+                grams -= PORTION_G * (1 + random.uniform(-PORTION_SCATTER, PORTION_SCATTER))
+            volts = self.battery + drain_per_s * (now - t).total_seconds()
+            reading = HOPPER_TARE_G + max(0.0, grams) - self.tare_offset
+            self.history.append({"t": t.isoformat(timespec="seconds"),
+                                 "g": round(reading + random.gauss(0, LOADCELL_NOISE_G), 1),
+                                 "v": round(min(BATTERY_FULL_V, volts), 2)})
+        self.last_sample = now
+
+    def history_payload(self):
+        with self.lock:
+            return {"intervalSec": HISTORY_INTERVAL_S, "samples": list(self.history)}
 
     def arm_jam(self):
         with self.lock:
@@ -168,6 +221,11 @@ class Feeder:
                 self.battery = max(BATTERY_EMPTY_V, self.battery - drain)
 
                 now = self.now()
+                # history: one sample a minute of feeder time, skipped mid-cycle (start_dispense and
+                # the end-of-cycle sample below bracket the drop, so every dispense is a clean step)
+                if not self.dispensing and (self.last_sample is None or
+                                            (now - self.last_sample).total_seconds() >= HISTORY_INTERVAL_S):
+                    self._sample(now)
                 # scheduler: fire once per matching minute
                 key = now.strftime("%H:%M")
                 if key != self.last_minute_checked:
@@ -196,6 +254,7 @@ class Feeder:
                         self.dispensing = False
                         self.phase = None
                         self.last_dispense = now
+                        self._sample(now)
                         print(f"[{now:%H:%M:%S}] dispense complete, {self.grams:.0f} g left")
                     else:
                         self._enter_phase()
@@ -285,6 +344,8 @@ class Handler(BaseHTTPRequestHandler):
             self._json(200, self.feeder.status())
         elif self.path == "/api/schedule":
             self._json(200, self.feeder.status()["schedule"])
+        elif self.path == "/api/history":
+            self._json(200, self.feeder.history_payload())
         else:
             self._json(404, {"error": "not found"})
 
