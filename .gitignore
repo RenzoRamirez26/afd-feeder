@@ -18,3 +18,7 @@ cad/scripts/output/
 *.3mf
 .ruff_cache/
 .pytest_cache/
+
+# Virtual environments
+.venv/
+venv/

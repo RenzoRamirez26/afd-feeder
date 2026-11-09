@@ -1,0 +1,6 @@
+# Dev tooling. The simulator and dashboard need only the standard library.
+pytest
+ruff
+reportlab
+matplotlib
+# cadquery   # uncomment to regenerate STEP/STL exports (large install)
