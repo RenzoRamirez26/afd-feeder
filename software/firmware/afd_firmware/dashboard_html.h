@@ -106,6 +106,7 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
       <div class="tools">
         <button class="small-btn" id="tareBtn">Tare empty hopper</button>
         <button class="small-btn" id="refillBtn" hidden>Refill (sim)</button>
+        <button class="small-btn" id="emptyBtn" hidden>Empty (sim)</button>
       </div>
     </div>
 
@@ -205,7 +206,7 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
     else ban.classList.remove("show");
 
     $("simPill").hidden = !s.sim;
-    $("refillBtn").hidden = !s.sim; $("jamBtn").hidden = !s.sim;
+    $("refillBtn").hidden = !s.sim; $("emptyBtn").hidden = !s.sim; $("jamBtn").hidden = !s.sim;
 
     renderSchedule(s.schedule || []);
   }
@@ -263,9 +264,15 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
   };
   $("tareBtn").onclick = function () {
     if (mode === "demo") { toast("Tare (demo)"); return; }
+    if (!confirm("Tare zeroes the scale on whatever is in the hopper right now.\nOnly do this with the hopper EMPTY. Continue?")) return;
     api("/api/tare", { method: "POST" }).then(function () { toast("Tared"); poll(); }).catch(function (e) { toast(e.message); });
   };
-  $("refillBtn").onclick = function () { api("/api/sim/refill", { method: "POST" }).then(poll); };
+  $("refillBtn").onclick = function () {
+    api("/api/sim/refill", { method: "POST" }).then(function () { toast("Hopper refilled"); poll(); }).catch(function (e) { toast(e.message); });
+  };
+  $("emptyBtn").onclick = function () {
+    api("/api/sim/empty", { method: "POST" }).then(function () { toast("Hopper emptied"); poll(); }).catch(function (e) { toast(e.message); });
+  };
   $("jamBtn").onclick = function () { api("/api/sim/jam", { method: "POST" }).then(poll); };
   $("addTimeBtn").onclick = function () {
     var v = $("newTime").value; if (!v) return;

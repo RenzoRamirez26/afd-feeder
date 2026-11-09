@@ -21,3 +21,4 @@ One line per decision, newest first. Record what was decided, why, and what evid
 | 2026-10-05 | Suspension: three lines vs one rope with anti-rotation | Spin test of the hanging mockup |
 | 2026-10-05 | Rotor port width (about 22°) and pocket fill fraction | Weighing 20 portions from a printed valve stack |
 | 2026-10-05 | Disc height above water and resulting speed cap | Dry throw test over a gridded sheet |
+| 2026-11-09 | Tare safety on real hardware: firmware should refuse to tare (or require a second confirmation) when the reading is well above zero, since taring a loaded hopper hides that food | Decide once the load cell is wired and the HX711 reading is trusted |

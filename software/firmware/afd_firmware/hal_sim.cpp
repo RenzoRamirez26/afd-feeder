@@ -7,8 +7,9 @@
 #include "hal.h"
 
 namespace {
+  const float HOPPER_TARE_G = 900.0f;   // the empty funnel itself; what the load cell sees with no food
   float    hopperGrams   = 3600.0f;
-  float    tareOffset    = 0.0f;
+  float    tareOffset    = HOPPER_TARE_G;   // factory-tared against the empty hopper
   float    batteryVolts  = 7.9f;
   long     stepPosition  = 0;        // steps from the home mark
   uint32_t lastTickMs    = 0;
@@ -27,8 +28,9 @@ void hal_begin() {
 
 bool hal_isSimulated() { return true; }
 
-float hal_readGrams() { return hopperGrams - tareOffset + noise(); }
-void  hal_tare()      { tareOffset = hopperGrams; }
+float hal_readGrams() { return HOPPER_TARE_G + hopperGrams - tareOffset + noise(); }
+// Zeroes on whatever is on the cell right now, like the real HX711.
+void  hal_tare()      { tareOffset = HOPPER_TARE_G + hopperGrams; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
 

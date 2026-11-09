@@ -103,6 +103,24 @@ def test_jam_produces_a_fault_and_clears_busy(sim):
     assert not s["dispensing"]
 
 
+def test_empty_refill_and_tare_behave_like_a_real_load_cell(sim):
+    assert call(sim, "/api/sim/empty", "POST")[0] == 200
+    assert call(sim, "/api/status")[1]["hopperGrams"] < 5
+    code, r = call(sim, "/api/dispense", "POST")
+    assert code == 409 and not r["ok"]
+    assert call(sim, "/api/sim/refill", "POST")[0] == 200
+    full = call(sim, "/api/status")[1]["hopperGrams"]
+    assert full > 4900
+    # taring a loaded hopper zeroes on the food, hiding it (as the real HX711 would)
+    assert call(sim, "/api/tare", "POST")[0] == 200
+    assert abs(call(sim, "/api/status")[1]["hopperGrams"]) < 5
+    # taring the empty hopper restores a correct reading after a refill
+    assert call(sim, "/api/sim/empty", "POST")[0] == 200
+    assert call(sim, "/api/tare", "POST")[0] == 200
+    assert call(sim, "/api/sim/refill", "POST")[0] == 200
+    assert abs(call(sim, "/api/status")[1]["hopperGrams"] - full) < 5
+
+
 def test_dashboard_is_served_and_embedded_header_is_current(sim):
     with urllib.request.urlopen(sim + "/", timeout=5) as r:
         page = r.read().decode()

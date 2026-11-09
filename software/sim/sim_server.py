@@ -19,6 +19,7 @@ so the dashboard needs no changes when the real board replaces this script.
   POST /api/schedule          replace the schedule with the posted list
   POST /api/tare              zero the load cell with the hopper empty
   POST /api/sim/refill        (sim only) fill the hopper
+  POST /api/sim/empty         (sim only) pour the food out of the hopper
   POST /api/sim/jam           (sim only) make the next cycle jam
 """
 
@@ -38,6 +39,7 @@ DASHBOARD = HERE.parent / "dashboard" / "index.html"
 # Same numbers as the mathematical model report (AFD-00x). Change here, and
 # the simulated feeder behaves differently; the dashboard just shows it.
 HOPPER_FULL_G = 5000.0      # 7.9 L funnel at 0.65 g/cm3
+HOPPER_TARE_G = 900.0       # the empty funnel itself; what the load cell sees with no food
 PORTION_G = 12.2            # one index of four 22-degree pockets
 PORTION_SCATTER = 0.06      # +/- 6% cycle-to-cycle variation
 BATTERY_FULL_V = 8.4        # two-cell pack
@@ -61,7 +63,7 @@ class Feeder:
         self.t0_wall = time.time()
         self.t0_feeder = datetime.now()
         self.grams = 3600.0
-        self.tare_offset = 0.0
+        self.tare_offset = HOPPER_TARE_G   # factory-tared against the empty hopper
         self.battery = 7.9
         self.last_dispense = None
         self.last_error = None
@@ -116,11 +118,17 @@ class Feeder:
 
     def tare(self):
         with self.lock:
-            self.tare_offset = self.grams
+            # Zeroes on whatever is on the cell right now, like the real HX711:
+            # tare with food in the hopper and that food disappears from the reading.
+            self.tare_offset = HOPPER_TARE_G + self.grams
 
     def refill(self):
         with self.lock:
             self.grams = HOPPER_FULL_G
+
+    def empty(self):
+        with self.lock:
+            self.grams = 0.0
 
     def arm_jam(self):
         with self.lock:
@@ -191,7 +199,7 @@ class Feeder:
     def status(self):
         import random
         with self.lock:
-            reading = self.grams - self.tare_offset + random.gauss(0, LOADCELL_NOISE_G)
+            reading = HOPPER_TARE_G + self.grams - self.tare_offset + random.gauss(0, LOADCELL_NOISE_G)
             nxt = self.next_scheduled()
             return {
                 "sim": True,
@@ -284,6 +292,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, {"ok": True})
         if self.path == "/api/sim/refill":
             self.feeder.refill()
+            return self._json(200, {"ok": True})
+        if self.path == "/api/sim/empty":
+            self.feeder.empty()
             return self._json(200, {"ok": True})
         if self.path == "/api/sim/jam":
             self.feeder.arm_jam()

@@ -37,8 +37,16 @@ python sim/sim_server.py --speed 60          # feeder clock runs 60x: a day of f
 ```
 
 The simulator models the hopper mass, battery drain, load-cell noise, the
-dispense cycle phases and a jam fault. The "Refill (sim)" and "Inject jam (sim)"
-buttons appear on the dashboard only when it is talking to a simulator.
+dispense cycle phases and a jam fault. The "Refill (sim)", "Empty (sim)" and
+"Inject jam (sim)" buttons appear on the dashboard only when it is talking to
+a simulator.
+
+The simulated scale behaves like the real HX711: "Tare empty hopper" zeroes
+the reading on whatever is on the load cell at that moment, so taring with
+food in the hopper hides that food (a later refill then appears not to
+register). That is why the dashboard asks for confirmation before taring.
+"Empty (sim)" simulates pouring the food out, so you can tare correctly and
+then refill.
 
 If you open `dashboard/index.html` directly from disk with no server running,
 the page switches to a built-in demo mode so it still shows something.
@@ -79,7 +87,7 @@ The dashboard, the simulator and the firmware all use this. Keep them in step.
 | GET | `/api/schedule` | | `[{time:"HH:MM", on:true}, ...]` |
 | POST | `/api/schedule` | the same list | `{ok}` or 400 |
 | POST | `/api/tare` | | `{ok}` |
-| POST | `/api/sim/refill`, `/api/sim/jam` | | simulator only |
+| POST | `/api/sim/refill`, `/api/sim/empty`, `/api/sim/jam` | | simulator only |
 
 Times are ISO 8601 in the feeder's local time zone (`TZ_INFO` in `config.h`).
 
