@@ -17,6 +17,7 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
   Structure (all registered on alpine:init, nothing lives in inline x-data):
     Alpine.data("feeder")   status polling, schedule editing, dispense/tare actions, demo stand-in
     Alpine.data("toasts")   a small stack of notifications; any component raises one with $dispatch("toast", {text})
+    Alpine.data('history')  24 h hopper chart from /api/history plus the live reading (listens for the feeder's "status" event)
     Alpine.store("theme")   Auto / Light / Dark / Aquarium, remembered in localStorage ("afd.theme")
   The tare confirmation is an accessible modal (role="dialog") instead of a native browser prompt.
   Plain-JS and other looks of the same page live in dashboard/variants/.
@@ -103,6 +104,33 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
   .foot-note { font-size: 0.75rem; color: var(--muted); text-align: center; margin-top: 22px; line-height: 1.5; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  /* history card: full width under the gauge/status pair on wide screens, between them on phones */
+  @media (min-width: 640px) {
+    .grid.main .gauge-card { grid-column: 1; grid-row: 1; }
+    .grid.main .status-card { grid-column: 2; grid-row: 1; }
+    .grid.main .history { grid-column: 1 / -1; grid-row: 2; }
+  }
+  .card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .ranges { display: flex; gap: 4px; margin-bottom: 10px; }
+  .range-btn { font: 0.72rem var(--font-mono); padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line);
+    background: transparent; color: var(--muted); cursor: pointer; }
+  .range-btn.active { border-color: var(--accent); color: var(--accent); }
+  .plot { position: relative; height: 200px; touch-action: pan-y; }
+  .plot svg { display: block; overflow: visible; }
+  .plot .grid { fill: none; stroke: var(--line); stroke-width: 1; }
+  .plot .band { fill: var(--bad); opacity: 0.1; }
+  .plot .area { fill: var(--accent); opacity: 0.12; }
+  .plot .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .plot .xhair { stroke: var(--muted); stroke-dasharray: 3 3; }
+  .plot .dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
+  .plot .ylab, .plot .xlab { position: absolute; font: 10px var(--font-mono); color: var(--muted); pointer-events: none; white-space: nowrap; }
+  .plot .ylab { left: 0; width: 40px; text-align: right; transform: translateY(-50%); }
+  .plot .xlab { bottom: 0; transform: translateX(-50%); }
+  .plot .tip { position: absolute; top: 4px; padding: 4px 8px; border-radius: 6px; background: var(--fg); color: var(--bg);
+    font: 11px var(--font-mono); white-space: nowrap; pointer-events: none; }
+  .plot-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.8rem; }
+  .hist-note { font-size: 0.72rem; color: var(--muted); margin: 8px 0 0; }
+
   /* modal: Pines UI shape, on this page's tokens */
   .modal-bg { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center; padding: 16px;
     background: rgba(8, 16, 24, 0.55); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); }
@@ -176,7 +204,42 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
       </div>
     </div>
 
-    <div class="card">
+
+    <!-- 24 h hopper history: samples from the feeder's /api/history plus the live reading -->
+    <div class="card history" x-data="history" @status.window="onStatus($event.detail)">
+      <div class="card-head">
+        <h2>History</h2>
+        <div class="ranges" role="group" aria-label="Time range">
+          <template x-for="r in [1, 6, 24]" :key="r">
+            <button type="button" class="range-btn" :class="{ active: range === r }" :aria-pressed="range === r ? 'true' : 'false'"
+                    @click="range = r; hover = null" x-text="r + ' h'"></button>
+          </template>
+        </div>
+      </div>
+      <div class="plot" x-ref="plot" @pointermove="onMove($event)" @pointerdown="onMove($event)" @pointerleave="hover = null">
+        <svg x-ref="svg" :viewBox="'0 0 ' + w + ' ' + h" :width="w" :height="h" role="img"
+             :aria-label="'Hopper grams over the last ' + range + (range === 1 ? ' hour' : ' hours')">
+          <rect class="band" x-show="frame.band" :x="pad.l" :y="frame.band ? frame.band.y : 0" :width="w - pad.l - pad.r" :height="frame.band ? frame.band.h : 0"/>
+          <path class="grid" :d="frame.gridPath"/>
+          <path class="area" :d="frame.area"/>
+          <polyline class="line" :points="frame.line"/>
+          <line class="xhair" x-show="frame.hover" :x1="frame.hover ? frame.hover.x : 0" :x2="frame.hover ? frame.hover.x : 0" :y1="pad.t" :y2="h - pad.b"/>
+          <circle class="dot" x-show="frame.hover" :cx="frame.hover ? frame.hover.x : 0" :cy="frame.hover ? frame.hover.y : 0" r="4"/>
+        </svg>
+        <template x-for="tk in frame.yTicks" :key="tk.v">
+          <span class="ylab" :style="{ top: tk.y + 'px' }" x-text="tk.label"></span>
+        </template>
+        <template x-for="tk in frame.xTicks" :key="tk.t">
+          <span class="xlab" :style="{ left: tk.x + 'px' }" x-text="tk.label"></span>
+        </template>
+        <div class="tip" x-show="frame.hover" :style="{ left: (frame.hover ? Math.max(0, Math.min(frame.hover.x + 10, w - 170)) : 0) + 'px' }"
+             x-text="frame.hover ? frame.hover.label : ''"></div>
+        <div class="plot-msg" x-show="frame.message" x-text="frame.message"></div>
+      </div>
+      <p class="hist-note" x-text="frame.note"></p>
+    </div>
+
+    <div class="card status-card">
       <h2>Status</h2>
       <div class="stat-stack">
         <div class="stat-row"><span class="label">Feeder time</span><span class="value" x-text="ready ? fmtClock(status.time) : '–'"></span></div>
@@ -264,6 +327,116 @@ document.addEventListener("alpine:init", function () {
     };
   });
 
+
+  // ---------- 24 h history chart ----------
+  // Samples come from the feeder (/api/history, one a minute plus one around each dispense),
+  // refreshed every minute; the live /api/status reading is appended as the newest point in between.
+  Alpine.data('history', function () {
+    return {
+      samples: [],                    // [{t: ms, g: grams}] oldest first
+      live: null,                     // newest status reading, shown until the next fetch
+      range: 24,                      // hours shown: 1 | 6 | 24
+      fullScale: 5000,                // grams at 100 %, derived from status (levelPct vs hopperGrams)
+      hover: null,                    // index into the visible points, or null
+      state: "loading",               // loading | ok | demo | unavailable
+      mode: null,                     // the feeder component's mode, from the status event
+      w: 600, h: 200, pad: { l: 46, r: 12, t: 10, b: 24 },
+      REFRESH_MS: 60000,
+
+      init: function () {
+        var self = this;
+        this.$nextTick(function () { self.measure(); });
+        if (window.ResizeObserver) new ResizeObserver(function () { self.measure(); }).observe(this.$refs.plot);
+        else window.addEventListener("resize", function () { self.measure(); });
+        this.fetch(); setInterval(function () { self.fetch(); }, this.REFRESH_MS);
+      },
+      measure: function () { var w = this.$refs.plot ? this.$refs.plot.clientWidth : 0; if (w > 0) this.w = w; },
+
+      fetch: function () {
+        var self = this;
+        if (this.mode === "demo") return;
+        fetch("/api/history", { credentials: "same-origin" })
+          .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+          .then(function (h) {
+            self.samples = (h.samples || []).map(function (s) { var t = Date.parse(s.t); return isNaN(t) ? null : { t: t, g: +s.g }; })
+                                           .filter(function (p) { return p && !isNaN(p.g); });
+            self.live = null; self.state = "ok";
+          })
+          .catch(function () { if (self.mode === "demo") self.synthesize(); else if (self.mode) self.state = "unavailable"; });
+      },
+      onStatus: function (d) {                                  // from the feeder component after every poll
+        var s = d.status || {}; this.mode = d.mode;
+        if (s.hopperGrams != null) this.live = { t: Date.now(), g: +s.hopperGrams };
+        if (s.levelPct > 1 && s.levelPct <= 100 && s.hopperGrams > 0) this.fullScale = Math.round(s.hopperGrams / s.levelPct * 100);
+        if (d.mode === "demo" && this.state !== "demo") this.synthesize();
+      },
+      synthesize: function () {                                 // demo mode: a plausible day with three feedings
+        var now = Date.now(), pts = [], g = 3600 + 3 * 12.2, feeds = ["08:00", "13:00", "18:00"];
+        for (var i = 1440; i >= 0; i--) {
+          var t = now - i * 60000, d = new Date(t);
+          var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
+          if (feeds.indexOf(hm) >= 0) g -= 12.2;
+          pts.push({ t: t, g: g + (Math.random() - 0.5) * 0.4 });
+        }
+        this.samples = pts; this.live = null; this.state = "demo";
+      },
+
+      // everything the SVG needs, computed once per render
+      get frame() {
+        var self = this, now = Date.now(), x0 = now - this.range * 3600000, x1 = now;
+        var pts = this.samples.filter(function (p) { return p.t >= x0; });
+        if (this.live && (!pts.length || this.live.t > pts[pts.length - 1].t)) pts = pts.concat([this.live]);
+        var gs = pts.map(function (p) { return p.g; });
+        var lo = gs.length ? Math.min.apply(null, gs) : 0, hi = gs.length ? Math.max.apply(null, gs) : this.fullScale;
+        if (hi - lo < 40) { var mid = (hi + lo) / 2; lo = mid - 20; hi = mid + 20; }
+        var padG = (hi - lo) * 0.12; lo = Math.max(0, lo - padG); hi += padG;
+        var W = this.w - this.pad.l - this.pad.r, H = this.h - this.pad.t - this.pad.b, base = this.pad.t + H;
+        var X = function (t) { return self.pad.l + (t - x0) / (x1 - x0) * W; };
+        var Y = function (g) { return self.pad.t + (1 - (g - lo) / (hi - lo)) * H; };
+        var xy = pts.map(function (p) { return X(p.t).toFixed(1) + "," + Y(p.g).toFixed(1); });
+
+        // y ticks: a "nice" step giving 2 to 4 ticks
+        var span = hi - lo, mag = Math.pow(10, Math.floor(Math.log10(span / 3)));
+        var step = [1, 2, 5, 10].map(function (m) { return m * mag; }).filter(function (s) { return span / s <= 3.5; })[0] || mag * 10;
+        var yTicks = [], grid = "";
+        for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-6; v += step) {
+          var y = Y(v); yTicks.push({ v: v, y: y, label: Math.round(v).toLocaleString() });
+          grid += "M" + this.pad.l + "," + y.toFixed(1) + "H" + (this.w - this.pad.r);
+        }
+        // x ticks on local clock boundaries: 15 min for 1 h, hourly for 6 h, every 4 h for 24 h
+        var stepMin = this.range === 1 ? 15 : this.range === 6 ? 60 : 240, s0 = new Date(x0);
+        s0.setSeconds(0, 0); s0.setMinutes(Math.ceil(s0.getMinutes() / Math.min(stepMin, 60)) * Math.min(stepMin, 60));
+        if (stepMin >= 60) { s0.setMinutes(0); s0.setHours(Math.ceil(s0.getHours() / (stepMin / 60)) * (stepMin / 60)); }
+        var xTicks = [], opt = this.range === 1 ? { hour: "numeric", minute: "2-digit" } : { hour: "numeric" };
+        for (var t = s0.getTime(); t <= x1; t += stepMin * 60000) xTicks.push({ t: t, x: X(t), label: new Date(t).toLocaleTimeString([], opt) });
+
+        var lowG = this.fullScale * 0.15, band = null;
+        if (lowG > lo) { var top = Y(Math.min(lowG, hi)); band = { y: top, h: Math.max(0, base - top) }; }
+        var hv = null;
+        if (this.hover != null && pts[this.hover]) {
+          var p = pts[this.hover];
+          hv = { x: X(p.t), y: Y(p.g), label: new Date(p.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + Math.round(p.g).toLocaleString() + " g" };
+        }
+        var note = this.state === "demo" ? "Demo data: a made-up day with three feedings."
+                 : this.state === "ok" ? this.samples.length.toLocaleString() + " samples from the feeder, one a minute, plus the live reading. Shaded: below 15 % of a full hopper."
+                 : "";
+        var message = this.state === "loading" ? "loading history…" : this.state === "unavailable" ? "this feeder does not serve /api/history" : "";
+        return {
+          pts: pts, X: X,
+          line: xy.join(" "),
+          area: xy.length > 1 ? "M" + X(pts[0].t).toFixed(1) + "," + base.toFixed(1) + " L" + xy.join(" L") + " L" + X(pts[pts.length - 1].t).toFixed(1) + "," + base.toFixed(1) + " Z" : "",
+          gridPath: grid, yTicks: yTicks, xTicks: xTicks, band: band, hover: hv, note: note, message: message
+        };
+      },
+      onMove: function (ev) {                                   // nearest sample to the pointer, by x
+        var f = this.frame; if (!f.pts.length) return;
+        var rect = this.$refs.svg.getBoundingClientRect(), x = ev.clientX - rect.left, best = 0, bd = Infinity;
+        for (var i = 0; i < f.pts.length; i++) { var dx = Math.abs(f.X(f.pts[i].t) - x); if (dx < bd) { bd = dx; best = i; } }
+        this.hover = best;
+      }
+    };
+  });
+
   // ---------- feeder ----------
   Alpine.data("feeder", function () {
     return {
@@ -281,6 +454,8 @@ document.addEventListener("alpine:init", function () {
         var self = this;
         // a new fault raises one toast; the banner keeps showing it until it clears
         this.$watch("status.lastError", function (v, old) { if (v && v !== old) self.toast("Fault: " + v); });
+        // every new status goes out as an event, so the history chart can append the live reading
+        this.$watch("status", function (s) { self.$dispatch("status", { status: s, mode: self.mode }); });
         this.poll(); setInterval(function () { self.poll(); }, this.POLL_MS);
       },
 

@@ -106,7 +106,8 @@ the ESP32 carries the new page.
 whose state is bound declaratively. Its component, toast stack and theme store are
 registered on `alpine:init`; the tare confirmation is an accessible modal. Three
 alternative takes live in `dashboard/variants/`. Each is one self-contained file that
-speaks the same API, so any of them can be embedded in the firmware instead.
+speaks the same API, so any of them can be embedded in the firmware instead. The
+variants predate `GET /api/history` and do not show the history chart.
 
 | File | Approach | Size | Notes |
 |---|---|---|---|

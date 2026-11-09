@@ -68,6 +68,7 @@ More: the [mechanical elevation and feeder-to-phone sketch](docs/diagrams/tank_f
 | 🎉 | **ESP32 firmware** | Non-blocking dispense state machine, jam detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
 | 🎉 | **Hardware abstraction layer** | One `#define` flips the firmware between simulated and real hardware. CI compiles both. |
 | 🎉 | **API contract test** | `tests/test_api_contract.py` runs the simulator and checks every endpoint on each push. |
+| 🎉 | **24 h hopper history on the dashboard, served by the feeder** | `GET /api/history`: 1440 one-minute samples kept on the ESP32 (~17 KB RAM) or the simulator, drawn as an SVG chart with 1 h / 6 h / 24 h ranges, a low-level band and a crosshair. Survives page reloads. |
 | 🎉 | **Dashboard themes** | Auto / Light / Dark / Aquarium selector on the main page and the Pico.css variant, remembered per browser. Plain-JS and Grafana-style variants in `software/dashboard/variants/`. |
 | 🔧 | **Telemetry: Grafana + InfluxDB stack and bridge (laptop/Pi, not the ESP32)** | `software/telemetry/`: Docker stack plus `bridge.py`, which polls `/api/status` into InfluxDB for a provisioned Grafana dashboard. History and alerts only; control stays on the phone dashboard. |
 | 🎉 | **Mathematical model** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
@@ -123,7 +124,7 @@ On Windows without `make`, run the Python scripts the Makefile lists directly.
                         HX711 · stepper · Hall · MOSFET/PWM · ADC
 ```
 
-Three programs share **one JSON API** (`GET /api/status`, `POST /api/dispense`, `GET/POST /api/schedule`, `POST /api/tare`),
+Three programs share **one JSON API** (`GET /api/status`, `POST /api/dispense`, `GET/POST /api/schedule`, `POST /api/tare`, `GET /api/history`),
 documented in [`software/README.md`](software/README.md). The contract test guards it and the PR template asks whether a change
 touches it. Change dashboard, simulator and firmware together, in one commit.
 

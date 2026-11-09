@@ -181,7 +181,8 @@ def test_themed_pages_have_a_persisted_theme_selector(rel):
 def test_index_is_structured_alpine_with_an_accessible_tare_dialog():
     page = (DASHBOARDS / "index.html").read_text(encoding="utf-8")
     for needle in ("Alpine.data(", "Alpine.store(", 'role="dialog"', 'aria-modal="true"', "aria-labelledby",
-                   'role="status"', 'aria-live="polite"', ":aria-busy", '$dispatch("toast"', '$watch("status.lastError"'):
+                   'role="status"', 'aria-live="polite"', ":aria-busy", '$dispatch("toast"', '$watch("status.lastError"',
+                   "/api/history", "Alpine.data('history'"):
         assert needle in page, f"index.html lacks {needle!r}"
     assert "confirm(" not in page, "tare must use the modal, not a browser confirm()"
     for p in API_PATHS:
