@@ -29,6 +29,7 @@ Senior Design · Electrical Engineering · Fall 2026
 - [Features](#features)
 - [Quick start](#quick-start)
 - [How the pieces fit](#how-the-pieces-fit)
+- [Bill of materials](#bill-of-materials)
 - [Repository layout](#repository-layout)
 - [Documents](#documents)
 - [Open design questions](#open-design-questions)
@@ -126,6 +127,49 @@ On Windows without `make`, run the Python scripts the Makefile lists directly.
 Three programs share **one JSON API** (`GET /api/status`, `POST /api/dispense`, `GET/POST /api/schedule`, `POST /api/tare`, `GET /api/history`),
 documented in [`software/README.md`](software/README.md). The contract test guards it and the PR template asks whether a change
 touches it. Change dashboard, simulator and firmware together, in one commit.
+
+## Bill of materials
+
+Core components, from AFD-001 Rev B. Fasteners, wiring, sealing, consumables and tools are in the
+full BOM: [`docs/bom/output/AFD_Bill_of_Materials.pdf`](docs/bom/output/AFD_Bill_of_Materials.pdf)
+(regenerate with `make bom`).
+
+| Ref | Part | Specification | Qty |
+|---|---|---|:-:|
+| **Control** | | | |
+| U1 | Microcontroller | ESP32 DevKit (WROOM-32): Wi-Fi, scheduler, web server, motor control | 1 |
+| U2 | Real-time clock | DS3231 module, 3.3 V, with backup cell | 1 |
+| PCB1 | Controller board | Perfboard or custom PCB carrying U1, U2, drivers and connectors | 1 |
+| **Scatter disc drive** | | | |
+| M1 | DC gear motor | 6 or 12 V to match battery, 100–300 RPM, D-shaft, torque > 0.2 N·m | 1 |
+| D1 | Motor driver | Logic-level MOSFET (IRLZ44N) + flyback diode, or TB6612 board | 1 |
+| BRG1 | Ball bearing | Sealed (2RS), sized to the support cylinder OD; carries the disc hub | 1–2 |
+| TW1 | Thrust washer | Between disc hub and cylinder shoulder | 1 |
+| **Rotary pocket valve** | | | |
+| M2 | Stepper motor | NEMA 17 (0.2–0.4 N·m) per torque model; 28BYJ-48 only if the torque test allows | 1 |
+| D2 | Stepper driver | A4988 or DRV8825 (NEMA 17); ULN2003 if 28BYJ-48 is kept | 1 |
+| S1 | Home-position sensor | A3144 Hall switch + 6 mm neodymium magnet in the rotor rim | 1 + 2 |
+| **Power** | | | |
+| BAT1 | Battery | Two branded 18650 cells in series, 7.4 V nominal | 2 |
+| U3 | Protection / charge | 2S BMS board + 2S charger | 1 |
+| U4 | Voltage regulator | Buck converter, 6–8.4 V in, 5 V out; 3.3 V from the ESP32 board | 1 |
+| SW1 | Power switch | Panel-mount sealed toggle | 1 |
+| F1 | Fuse | Inline holder + fuse sized to motor stall current | 1 |
+| **Sensing** | | | |
+| LC1 | Load cell | Bar type, 10 kg, 4-wire (a full hopper is about 5 kg) | 1 |
+| U5 | Load cell amplifier | HX711 module, 3.3 V supply | 1 |
+| **Rigging** | | | |
+| – | Suspension lines | Three braided nylon lines to separate anchors (resists counter-rotation) | 3 |
+| – | Ceiling anchors | Eye bolts rated 5× assembled mass | 3 |
+| – | Quick-release links | Carabiner or quick-link, one per line | 3 |
+| **3D-printed parts (PETG)** | | | |
+| – | Housing / hopper | Translucent, 3 mm wall, split for a 220 mm bed | 1 set |
+| – | Scatter disc | Ø350 mm, 5 backward-curved vanes, split with alignment pins | 1 |
+| – | Funnel | Four Ø30 mm outlets at 87.5 mm radius | 1 |
+| – | Valve rotor plate | Ø340 mm, four ports about 22° wide | 1 |
+| – | Valve lower plate | Fixed, four Ø30 mm drops offset 45° from the funnel outlets | 1 |
+| – | Central support cylinder | Static member from suspension to disc bearing | 1 |
+| – | Electronics enclosure | Sealed lid, drain hole, grommet ports | 1 |
 
 ## Repository layout
 

@@ -39,6 +39,8 @@ SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static suppo
 
 HEADER_ROW = ["Item", "Component", "Specification / notes", "Qty", "Ref."]
 
+# The core-components table in the top-level README is a hand-copied summary of
+# sections 1-6 and 10; update it when these rows change.
 SECTIONS = [
     ("1. Control & compute", [
         ["1.1", "Microcontroller", "ESP32 DevKit (WROOM-32): Wi-Fi, scheduler, web server, motor control", "1", "U1"],
