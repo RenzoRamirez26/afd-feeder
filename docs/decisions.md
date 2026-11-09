@@ -1,0 +1,22 @@
+# Decisions log
+
+One line per decision, newest first. Record what was decided, why, and what evidence settled it.
+
+| Date | Decision | Why / evidence |
+|---|---|---|
+| 2026-11-09 | Firmware talks to hardware only through `hal.h`, with a simulated and a real implementation | Lets all software be built and tested before any part arrives |
+| 2026-11-09 | One JSON API shared by dashboard, simulator and firmware; guarded by `tests/test_api_contract.py` | The three are developed separately and must not drift |
+| 2026-11-09 | BOM Rev. B: 10 kg load cell, NEMA 17 option, fixed lower valve plate, three-line suspension, two-cell pack | Findings of the mathematical model report |
+| 2026-10-05 | Meter feed by pocket volume, not by timed opening | Beverloo estimate: 126 g/s per 30 mm outlet; smallest timed portion about 250 g |
+| 2026-10-05 | Disc speed capped near 96 to 165 RPM at 0.10 m above water | Throw model; to be calibrated by the dry test |
+| 2026-09-28 | No motorized rotation of the housing; only the disc and the valve turn | Simplicity; one motor per moving part |
+| 2026-09-28 | ESP32 as the controller (not Arduino Uno or Raspberry Pi) | Built-in Wi-Fi, enough memory to serve the dashboard, low power, fast boot |
+
+## Open
+
+| Opened | Question | Will be settled by |
+|---|---|---|
+| 2026-10-05 | Valve motor: 28BYJ-48 or NEMA 17 | Pull test on a printed rotor loaded with feed |
+| 2026-10-05 | Suspension: three lines vs one rope with anti-rotation | Spin test of the hanging mockup |
+| 2026-10-05 | Rotor port width (about 22°) and pocket fill fraction | Weighing 20 portions from a printed valve stack |
+| 2026-10-05 | Disc height above water and resulting speed cap | Dry throw test over a gridded sheet |

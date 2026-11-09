@@ -1,0 +1,12 @@
+# Tool configuration only; this project is not installed as a package.
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+extend-exclude = ["cad/scripts/output"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E731", "E741", "E702"]   # lambdas and short names are fine in the CAD and drawing scripts
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

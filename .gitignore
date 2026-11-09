@@ -1,0 +1,20 @@
+# Secrets: never commit these
+software/firmware/afd_firmware/secrets.h
+**/secrets.h
+
+# Build products and caches
+build/
+*.bin
+*.elf
+__pycache__/
+*.pyc
+.vscode/
+.DS_Store
+Thumbs.db
+
+# CAD scratch (keep the committed exports in cad/exports)
+cad/scripts/output/
+*.step.bak
+*.3mf
+.ruff_cache/
+.pytest_cache/

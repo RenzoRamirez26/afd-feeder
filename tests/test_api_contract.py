@@ -1,0 +1,112 @@
+"""
+Guards the one contract in this project: the JSON API shared by the dashboard,
+the simulator and the firmware. Runs against the simulator; if a field is
+added or renamed here, change all three and this file in the same commit.
+"""
+import json
+import socket
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SIM = ROOT / "software" / "sim" / "sim_server.py"
+
+STATUS_FIELDS = {
+    "sim": bool, "time": str, "levelPct": (int, float), "hopperGrams": (int, float),
+    "portionGrams": (int, float), "lastDispense": (str, type(None)),
+    "nextDispense": (str, type(None)), "battery": (int, float), "batteryLow": bool,
+    "rtcSynced": bool, "dispensing": bool, "phase": (str, type(None)),
+    "lastError": (str, type(None)), "schedule": list,
+}
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+@pytest.fixture(scope="module")
+def sim():
+    port = free_port()
+    proc = subprocess.Popen([sys.executable, str(SIM), "--port", str(port), "--speed", "20"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    base = f"http://127.0.0.1:{port}"
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(base + "/api/status", timeout=1)
+            break
+        except Exception:
+            time.sleep(0.1)
+    else:
+        proc.kill()
+        raise RuntimeError("simulator did not start")
+    yield base
+    proc.kill()
+
+
+def call(base, path, method="GET", body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(base + path, data=data, method=method,
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read() or b"null")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"null")
+
+
+def test_status_has_every_field_with_the_right_type(sim):
+    code, s = call(sim, "/api/status")
+    assert code == 200
+    assert set(s) >= set(STATUS_FIELDS), f"missing: {set(STATUS_FIELDS) - set(s)}"
+    for k, t in STATUS_FIELDS.items():
+        assert isinstance(s[k], t), f"{k} is {type(s[k]).__name__}"
+    for item in s["schedule"]:
+        assert set(item) == {"time", "on"}
+        h, m = item["time"].split(":")
+        assert 0 <= int(h) < 24 and 0 <= int(m) < 60
+
+
+def test_schedule_round_trip_and_validation(sim):
+    new = [{"time": "07:30", "on": True}, {"time": "19:00", "on": False}]
+    assert call(sim, "/api/schedule", "POST", new)[0] == 200
+    assert call(sim, "/api/schedule")[1] == new
+    assert call(sim, "/api/schedule", "POST", [{"time": "25:00", "on": True}])[0] == 400
+
+
+def test_dispense_is_rejected_while_busy_and_lowers_the_hopper(sim):
+    before = call(sim, "/api/status")[1]["hopperGrams"]
+    code, r = call(sim, "/api/dispense", "POST")
+    assert code == 200 and r["ok"]
+    code, r = call(sim, "/api/dispense", "POST")
+    assert code == 409 and not r["ok"] and r["error"]
+    time.sleep(1.5)  # 9.5 s cycle at 20x
+    s = call(sim, "/api/status")[1]
+    assert not s["dispensing"]
+    assert s["lastDispense"] is not None
+    assert s["hopperGrams"] < before - 5
+
+
+def test_jam_produces_a_fault_and_clears_busy(sim):
+    assert call(sim, "/api/sim/jam", "POST")[0] == 200
+    assert call(sim, "/api/dispense", "POST")[0] == 200
+    time.sleep(1.5)
+    s = call(sim, "/api/status")[1]
+    assert s["lastError"] and "home" in s["lastError"]
+    assert not s["dispensing"]
+
+
+def test_dashboard_is_served_and_embedded_header_is_current(sim):
+    with urllib.request.urlopen(sim + "/", timeout=5) as r:
+        page = r.read().decode()
+    assert page.lstrip().startswith("<!doctype html>")
+    html = (ROOT / "software/dashboard/index.html").read_text(encoding="utf-8")
+    header = (ROOT / "software/firmware/afd_firmware/dashboard_html.h").read_text(encoding="utf-8")
+    assert html in header, "run `make embed`: dashboard_html.h is out of date"

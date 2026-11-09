@@ -1,0 +1,31 @@
+// Hardware abstraction layer. The main sketch only talks to these functions,
+// so the same firmware runs on a bare ESP32 (hal_sim.cpp) and on the real
+// feeder (hal_real.cpp). Which one compiles is set by SIMULATE_HARDWARE.
+#pragma once
+#include <Arduino.h>
+#include <time.h>
+
+void  hal_begin();
+bool  hal_isSimulated();
+
+// Load cell
+float hal_readGrams();          // tared, averaged reading
+void  hal_tare();
+
+// Scatter disc motor
+void  hal_motorSetDuty(uint8_t percent);   // 0..100
+
+// Metering valve stepper
+void  hal_stepperStep(int8_t dir);         // one step, dir = +1 / -1
+void  hal_stepperRelease();                // coils off
+bool  hal_homeSensed();                    // true while the magnet is over S1
+
+// Power
+float hal_batteryVolts();
+
+// Real-time clock (DS3231 on the real build). Returns false if no RTC.
+bool  hal_rtcGet(struct tm &out);
+bool  hal_rtcSet(const struct tm &in);
+
+// Called from loop() so a simulation can advance; no-op on real hardware.
+void  hal_tick(uint32_t nowMs, bool valveOpen, uint8_t motorDuty);

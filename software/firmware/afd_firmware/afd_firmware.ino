@@ -1,0 +1,367 @@
+/*
+  Automated Food Dispenser (AFD) — ESP32 firmware
+  Doc No. AFD-003  Rev. B
+
+  What it does:
+    - Joins Wi-Fi (falls back to its own access point "TankFeeder-Setup")
+    - Syncs time by NTP; keeps a DS3231 as backup on the real build
+    - Serves the dashboard and the JSON API (same contract as sim/sim_server.py)
+    - Runs the feeding schedule and a non-blocking dispense state machine
+    - Detects a jammed valve, locks out on low battery, persists the schedule
+    - Optional HTTP Basic login for the dashboard (secrets.h)
+
+  Build setup:
+    1. Copy secrets.h.example to secrets.h and fill it in.
+    2. Run  python tools/embed_dashboard.py  to regenerate dashboard_html.h
+       after editing dashboard/index.html.
+    3. In config.h, SIMULATE_HARDWARE 1 needs no extra libraries and no wiring.
+       SIMULATE_HARDWARE 0 needs ArduinoJson, HX711 (Bogdan Necula), RTClib (Adafruit).
+    ArduinoJson (Benoit Blanchon) is needed in both modes.
+*/
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <ArduinoJson.h>
+#include <time.h>
+
+#include "config.h"
+#include "secrets.h"
+#include "hal.h"
+#include "dashboard_html.h"
+
+#if SIMULATE_HARDWARE
+void hal_sim_clearJam();
+#endif
+
+// ---------------------------------------------------------------- state --
+WebServer   server(80);
+Preferences prefs;
+
+struct ScheduleEntry { uint8_t hour, minute; bool enabled; };
+ScheduleEntry schedule[MAX_SCHEDULE];
+int           scheduleCount = 0;
+
+enum Phase { IDLE, OPEN_VALVE, SPIN_UP, SCATTER, CLOSE_VALVE, HOME, SPIN_DOWN, SETTLE, WEIGH };
+Phase     phase        = IDLE;
+uint32_t  phaseStart   = 0;
+long      stepsLeft    = 0;
+uint32_t  lastStepUs   = 0;
+uint8_t   motorDuty    = 0;
+bool      valveOpen    = false;
+
+time_t    lastDispense = 0;
+float     lastPortion  = NAN;
+float     gramsBefore  = NAN;
+float     lastGrams    = NAN;
+String    lastError;
+int       lastMinuteChecked = -1;
+bool      timeSynced   = false;
+bool      apMode       = false;
+
+static inline bool isNaNf(float v) { return v != v; }   // portable NaN test
+
+const char *phaseName(Phase p) {
+  switch (p) {
+    case OPEN_VALVE: return "open valve"; case SPIN_UP: return "spin up"; case SCATTER: return "scatter";
+    case CLOSE_VALVE: return "close valve"; case HOME: return "home"; case SPIN_DOWN: return "spin down";
+    case SETTLE: return "settle"; case WEIGH: return "weigh"; default: return "";
+  }
+}
+
+// ----------------------------------------------------------------- time --
+bool nowLocal(struct tm &t) {
+  time_t now = time(nullptr);
+  if (now > 100000) { localtime_r(&now, &t); return true; }   // NTP or RTC-seeded system clock
+  return hal_rtcGet(t);
+}
+
+String isoTime(time_t t) {
+  if (t <= 0) return "";
+  struct tm tm; localtime_r(&t, &tm);
+  char buf[32]; strftime(buf, sizeof buf, "%Y-%m-%dT%H:%M:%S", &tm);
+  return String(buf);
+}
+
+time_t nextScheduled() {
+  struct tm now; if (!nowLocal(now)) return 0;
+  time_t nowT = mktime(&now), best = 0;
+  for (int i = 0; i < scheduleCount; i++) {
+    if (!schedule[i].enabled) continue;
+    struct tm c = now; c.tm_hour = schedule[i].hour; c.tm_min = schedule[i].minute; c.tm_sec = 0;
+    time_t ct = mktime(&c);
+    if (ct <= nowT) ct += 86400;
+    if (!best || ct < best) best = ct;
+  }
+  return best;
+}
+
+void seedClockFromRtc() {
+  struct tm t;
+  if (hal_rtcGet(t)) { time_t e = mktime(&t); struct timeval tv = { e, 0 }; settimeofday(&tv, nullptr); }
+}
+
+// -------------------------------------------------------------- schedule --
+void loadSchedule() {
+  prefs.begin("feeder", true);
+  scheduleCount = min((int)prefs.getUInt("count", 0), MAX_SCHEDULE);
+  for (int i = 0; i < scheduleCount; i++) {
+    char k[8];
+    snprintf(k, 8, "h%d", i); schedule[i].hour    = prefs.getUChar(k, 8);
+    snprintf(k, 8, "m%d", i); schedule[i].minute  = prefs.getUChar(k, 0);
+    snprintf(k, 8, "e%d", i); schedule[i].enabled = prefs.getBool(k, true);
+  }
+  prefs.end();
+  if (scheduleCount == 0) {
+    scheduleCount = 4;
+    schedule[0] = {8, 0, true}; schedule[1] = {13, 0, true}; schedule[2] = {18, 0, true}; schedule[3] = {22, 0, false};
+  }
+}
+
+void saveSchedule() {
+  prefs.begin("feeder", false);
+  prefs.putUInt("count", scheduleCount);
+  for (int i = 0; i < scheduleCount; i++) {
+    char k[8];
+    snprintf(k, 8, "h%d", i); prefs.putUChar(k, schedule[i].hour);
+    snprintf(k, 8, "m%d", i); prefs.putUChar(k, schedule[i].minute);
+    snprintf(k, 8, "e%d", i); prefs.putBool(k, schedule[i].enabled);
+  }
+  prefs.end();
+}
+
+// -------------------------------------------------------- dispense cycle --
+bool batteryLow() { return hal_batteryVolts() < BATTERY_LOW_VOLTS; }
+
+bool startDispense(const char *source, String &err) {
+  if (phase != IDLE)  { err = "dispense already in progress"; return false; }
+  if (batteryLow())   { err = "battery low: dispensing locked out"; return false; }
+  if (!isNaNf(lastGrams) && lastGrams < PORTION_GRAMS_NOMINAL) { err = "hopper empty"; return false; }
+  lastError = "";
+  gramsBefore = hal_readGrams();
+  phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = STEPS_PER_INDEX;
+  Serial.printf("[cycle] start (%s)\n", source);
+  return true;
+}
+
+void abortCycle(const String &why) {
+  hal_motorSetDuty(0); motorDuty = 0; hal_stepperRelease(); valveOpen = false;
+  phase = IDLE; lastError = why;
+  Serial.printf("[cycle] FAULT: %s\n", why.c_str());
+#if SIMULATE_HARDWARE
+  hal_sim_clearJam();
+#endif
+}
+
+// Advance the stepper by one step if its interval has passed. Returns true when stepsLeft hits 0.
+bool stepIfDue(int8_t dir) {
+  uint32_t us = micros();
+  if (us - lastStepUs >= STEP_INTERVAL_US && stepsLeft > 0) { hal_stepperStep(dir); stepsLeft--; lastStepUs = us; }
+  return stepsLeft <= 0;
+}
+
+void runCycle() {
+  uint32_t now = millis(), dt = now - phaseStart;
+  switch (phase) {
+    case IDLE: break;
+
+    case OPEN_VALVE:                       // rotate one index: pockets move from under the outlets to over the drops
+      if (stepIfDue(+1)) { valveOpen = true; phase = SPIN_UP; phaseStart = now; }
+      break;
+
+    case SPIN_UP: {                        // ramp so the suspended unit doesn't jerk
+      motorDuty = (uint8_t)min<uint32_t>(MOTOR_DUTY_MAX, (uint32_t)MOTOR_DUTY_MAX * dt / MOTOR_RAMP_MS);
+      hal_motorSetDuty(motorDuty);
+      if (dt >= MOTOR_RAMP_MS) { phase = SCATTER; phaseStart = now; }
+      break;
+    }
+
+    case SCATTER:
+      if (dt >= MOTOR_RUN_MS) { phase = CLOSE_VALVE; phaseStart = now; stepsLeft = STEPS_PER_INDEX; }
+      break;
+
+    case CLOSE_VALVE:                      // next index brings fresh pockets under the outlets, closed below
+      if (stepIfDue(+1)) { valveOpen = false; phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_REV; }
+      break;
+
+    case HOME:                             // creep until S1 sees the magnet; this corrects any lost steps
+      if (hal_homeSensed()) { hal_stepperRelease(); phase = SPIN_DOWN; phaseStart = now; break; }
+      stepIfDue(+1);
+      if (dt > HOME_TIMEOUT_MS) abortCycle("valve did not reach home within 5 s (jam?)");
+      break;
+
+    case SPIN_DOWN:
+      hal_motorSetDuty(0); motorDuty = 0;
+      phase = SETTLE; phaseStart = now;
+      break;
+
+    case SETTLE:                           // wait for the pendulum swing to die before weighing
+      if (dt >= SETTLE_MS) { phase = WEIGH; phaseStart = now; }
+      break;
+
+    case WEIGH: {
+      float after = hal_readGrams();
+      if (!isNaNf(after) && !isNaNf(gramsBefore)) lastPortion = gramsBefore - after;
+      lastGrams = after; lastDispense = time(nullptr); phase = IDLE;
+      Serial.printf("[cycle] done: %.1f g dispensed, %.0f g left\n", lastPortion, after);
+      break;
+    }
+  }
+}
+
+void checkSchedule() {
+  struct tm t; if (!nowLocal(t)) return;
+  int minuteOfDay = t.tm_hour * 60 + t.tm_min;
+  if (minuteOfDay == lastMinuteChecked) return;
+  lastMinuteChecked = minuteOfDay;
+  for (int i = 0; i < scheduleCount; i++)
+    if (schedule[i].enabled && schedule[i].hour == t.tm_hour && schedule[i].minute == t.tm_min) {
+      String err; if (!startDispense("schedule", err)) Serial.printf("[schedule] skipped: %s\n", err.c_str());
+      break;
+    }
+}
+
+// ------------------------------------------------------------------ http --
+bool authed() {
+  if (strlen(DASH_PASSWORD) == 0) return true;
+  if (server.authenticate(DASH_USER, DASH_PASSWORD)) return true;
+  server.requestAuthentication(BASIC_AUTH, "Tank Feeder");
+  return false;
+}
+
+void sendJson(int code, JsonDocument &doc) {
+  String out; serializeJson(doc, out);
+  server.sendHeader("Cache-Control", "no-store");
+  server.send(code, "application/json", out);
+}
+
+void handleRoot() {
+  if (!authed()) return;
+  server.send_P(200, "text/html; charset=utf-8", DASHBOARD_HTML);
+}
+
+void fillSchedule(JsonArray arr) {
+  for (int i = 0; i < scheduleCount; i++) {
+    JsonObject e = arr.add<JsonObject>();
+    char buf[8]; snprintf(buf, sizeof buf, "%02d:%02d", schedule[i].hour, schedule[i].minute);
+    e["time"] = buf; e["on"] = schedule[i].enabled;
+  }
+}
+
+void handleStatus() {
+  if (!authed()) return;
+  if (phase == IDLE) lastGrams = hal_readGrams();          // never read while motors run
+  JsonDocument doc;
+  doc["sim"]          = hal_isSimulated();
+  doc["time"]         = isoTime(time(nullptr));
+  doc["hopperGrams"]  = isNaNf(lastGrams) ? 0 : lastGrams;
+  doc["levelPct"]     = isNaNf(lastGrams) ? 0 : constrain(lastGrams / HOPPER_FULL_GRAMS * 100.0f, 0.0f, 100.0f);
+  doc["portionGrams"] = isNaNf(lastPortion) ? PORTION_GRAMS_NOMINAL : lastPortion;
+  doc["lastDispense"] = lastDispense ? isoTime(lastDispense) : (const char *)nullptr;
+  time_t nx = nextScheduled();
+  doc["nextDispense"] = nx ? isoTime(nx) : (const char *)nullptr;
+  doc["battery"]      = hal_batteryVolts();
+  doc["batteryLow"]   = batteryLow();
+  doc["rtcSynced"]    = timeSynced;
+  doc["dispensing"]   = phase != IDLE;
+  doc["phase"]        = phaseName(phase);
+  doc["lastError"]    = lastError.length() ? lastError.c_str() : (const char *)nullptr;
+  doc["apMode"]       = apMode;
+  fillSchedule(doc["schedule"].to<JsonArray>());
+  sendJson(200, doc);
+}
+
+void handleDispense() {
+  if (!authed()) return;
+  String err; bool ok = startDispense("dashboard", err);
+  JsonDocument doc; doc["ok"] = ok; if (!ok) doc["error"] = err;
+  sendJson(ok ? 200 : 409, doc);
+}
+
+void handleScheduleGet() {
+  if (!authed()) return;
+  JsonDocument doc; fillSchedule(doc.to<JsonArray>()); sendJson(200, doc);
+}
+
+void handleSchedulePost() {
+  if (!authed()) return;
+  JsonDocument in, out;
+  if (deserializeJson(in, server.arg("plain")) || !in.is<JsonArray>()) {
+    out["error"] = "bad json"; sendJson(400, out); return;
+  }
+  int n = 0;
+  for (JsonObject e : in.as<JsonArray>()) {
+    if (n >= MAX_SCHEDULE) break;
+    int h = -1, m = -1; sscanf(e["time"] | "", "%d:%d", &h, &m);
+    if (h < 0 || h > 23 || m < 0 || m > 59) { out["error"] = "bad time"; sendJson(400, out); return; }
+    schedule[n].hour = h; schedule[n].minute = m; schedule[n].enabled = e["on"] | true; n++;
+  }
+  scheduleCount = n; saveSchedule();
+  out["ok"] = true; sendJson(200, out);
+}
+
+void handleTare() {
+  if (!authed()) return;
+  JsonDocument doc;
+  if (phase != IDLE) { doc["error"] = "busy"; sendJson(409, doc); return; }
+  hal_tare(); lastGrams = hal_readGrams(); doc["ok"] = true; sendJson(200, doc);
+}
+
+void handleNotFound() {
+  JsonDocument doc; doc["error"] = "not found"; sendJson(404, doc);
+}
+
+// ------------------------------------------------------------------ wifi --
+void connectWifi() {
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  Serial.print("[wifi] connecting");
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 15000) { delay(250); Serial.print('.'); }
+  Serial.println();
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.printf("[wifi] %s  http://%s/\n", WIFI_SSID, WiFi.localIP().toString().c_str());
+    configTzTime(TZ_INFO, NTP_SERVER);
+  } else {
+    apMode = true;
+    WiFi.mode(WIFI_AP); WiFi.softAP("TankFeeder-Setup");
+    Serial.printf("[wifi] no network; AP TankFeeder-Setup at http://%s/\n", WiFi.softAPIP().toString().c_str());
+  }
+}
+
+// ----------------------------------------------------------------- setup --
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  Serial.println("\nAFD firmware starting");
+  hal_begin();
+  loadSchedule();
+  seedClockFromRtc();
+  connectWifi();
+
+  server.on("/",              HTTP_GET,  handleRoot);
+  server.on("/index.html",    HTTP_GET,  handleRoot);
+  server.on("/api/status",    HTTP_GET,  handleStatus);
+  server.on("/api/dispense",  HTTP_POST, handleDispense);
+  server.on("/api/schedule",  HTTP_GET,  handleScheduleGet);
+  server.on("/api/schedule",  HTTP_POST, handleSchedulePost);
+  server.on("/api/tare",      HTTP_POST, handleTare);
+  server.onNotFound(handleNotFound);
+  server.begin();
+  lastGrams = hal_readGrams();
+}
+
+void loop() {
+  server.handleClient();
+  runCycle();
+  checkSchedule();
+  hal_tick(millis(), valveOpen, motorDuty);
+
+  // once NTP lands, note it and push the time into the RTC so it survives offline
+  static uint32_t lastSyncCheck = 0;
+  if (!timeSynced && millis() - lastSyncCheck > 2000) {
+    lastSyncCheck = millis();
+    time_t now = time(nullptr);
+    if (now > 1700000000) { timeSynced = true; struct tm t; localtime_r(&now, &t); hal_rtcSet(t); Serial.println("[time] synced"); }
+  }
+}

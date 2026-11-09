@@ -1,0 +1,94 @@
+// Real hardware: compiled when SIMULATE_HARDWARE is 0.
+// Libraries (Arduino Library Manager): "HX711" by Bogdan Necula, "RTClib" by Adafruit.
+// NOT YET TESTED ON HARDWARE. Each function is small so it can be checked one at a time.
+#include "config.h"
+#if !SIMULATE_HARDWARE
+
+#include "hal.h"
+#include <HX711.h>
+#include <RTClib.h>
+#include <Wire.h>
+
+namespace {
+  HX711       scale;
+  RTC_DS3231  rtc;
+  bool        rtcOk = false;
+
+  // Calibration: tare with the hopper empty, then put a known mass on and set
+  // SCALE_FACTOR = raw counts per gram. Replace these after the bench test.
+  const float SCALE_FACTOR = 215.0f;   // model estimate for a 10 kg cell; measure it
+
+  // 28BYJ-48 half-step sequence
+  const uint8_t SEQ[8][4] = {
+    {1,0,0,0},{1,1,0,0},{0,1,0,0},{0,1,1,0},{0,0,1,0},{0,0,1,1},{0,0,0,1},{1,0,0,1}};
+  int8_t seqIndex = 0;
+  const uint8_t STEP_PINS[4] = {PIN_STEPPER_IN1, PIN_STEPPER_IN2, PIN_STEPPER_IN3, PIN_STEPPER_IN4};
+
+  const int PWM_CHANNEL = 0, PWM_FREQ = 20000, PWM_BITS = 8;
+}
+
+void hal_begin() {
+  for (uint8_t p : STEP_PINS) pinMode(p, OUTPUT);
+  pinMode(PIN_HOME_SENSOR, INPUT_PULLUP);
+  pinMode(PIN_BATTERY_ADC, INPUT);
+  analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);   // ~0 to 3.1 V range
+
+  ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_BITS);
+  ledcAttachPin(PIN_MOTOR_PWM, PWM_CHANNEL);
+  ledcWrite(PWM_CHANNEL, 0);
+
+  scale.begin(PIN_HX711_DOUT, PIN_HX711_SCK);
+  scale.set_scale(SCALE_FACTOR);
+  // No tare here: the stored tare should survive a reboot. Call hal_tare() from the dashboard.
+
+  Wire.begin();
+  rtcOk = rtc.begin();
+  if (!rtcOk) Serial.println("[hal] DS3231 not found");
+  else if (rtc.lostPower()) Serial.println("[hal] RTC lost power; time needs setting");
+}
+
+bool hal_isSimulated() { return false; }
+
+float hal_readGrams() {
+  if (!scale.is_ready()) return NAN;
+  return scale.get_units(LOADCELL_SAMPLES);     // library averages N raw reads
+}
+void hal_tare() { scale.tare(LOADCELL_SAMPLES); }
+
+void hal_motorSetDuty(uint8_t percent) {
+  if (percent > 100) percent = 100;
+  ledcWrite(PWM_CHANNEL, (uint32_t)percent * 255 / 100);
+}
+
+void hal_stepperStep(int8_t dir) {
+  seqIndex = (seqIndex + (dir > 0 ? 1 : 7)) % 8;
+  for (int i = 0; i < 4; i++) digitalWrite(STEP_PINS[i], SEQ[seqIndex][i]);
+}
+void hal_stepperRelease() { for (uint8_t p : STEP_PINS) digitalWrite(p, LOW); }
+
+bool hal_homeSensed() { return digitalRead(PIN_HOME_SENSOR) == LOW; }   // A3144 pulls low on magnet
+
+float hal_batteryVolts() {
+  // ESP32 ADC is nonlinear near the ends; a two-point calibration belongs here.
+  uint32_t acc = 0;
+  for (int i = 0; i < 8; i++) acc += analogReadMilliVolts(PIN_BATTERY_ADC);
+  return (acc / 8) / 1000.0f * BATTERY_DIVIDER;
+}
+
+bool hal_rtcGet(struct tm &out) {
+  if (!rtcOk) return false;
+  DateTime n = rtc.now();
+  out = {};
+  out.tm_year = n.year() - 1900; out.tm_mon = n.month() - 1; out.tm_mday = n.day();
+  out.tm_hour = n.hour(); out.tm_min = n.minute(); out.tm_sec = n.second();
+  return true;
+}
+bool hal_rtcSet(const struct tm &in) {
+  if (!rtcOk) return false;
+  rtc.adjust(DateTime(in.tm_year + 1900, in.tm_mon + 1, in.tm_mday, in.tm_hour, in.tm_min, in.tm_sec));
+  return true;
+}
+
+void hal_tick(uint32_t, bool, uint8_t) {}
+
+#endif

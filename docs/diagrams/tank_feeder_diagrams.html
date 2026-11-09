@@ -1,0 +1,501 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#faf9f5;color:#141413}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>Tank Feeder Diagrams</title>
+<style>
+  /*
+    Layout: single-column technical spec sheet — header block, then two
+    full-width schematic figures (mechanical elevation, system/wiring block
+    diagram) stacked vertically, each with a caption and a compact notes
+    panel below it, closing with a ref-designator key tying back to the BOM.
+  */
+  :root {
+    --bg: #eef1f0;
+    --surface: #ffffff;
+    --ink: #24333f;
+    --fg: #1a2430;
+    --muted: #5b6b78;
+    --accent: #2c5f7c;
+    --accent-fg: #ffffff;
+    --sensor: #b8791f;
+    --sensor-fg: #ffffff;
+    --good: #3f8f5f;
+    --power: #b5483a;
+    --line: #c7d0ce;
+    --font-display: 'IBM Plex Sans', -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0f1720;
+      --surface: #16212c;
+      --ink: #cfe0e8;
+      --fg: #e5edf1;
+      --muted: #8fa3ad;
+      --accent: #6fb2d1;
+      --accent-fg: #0f1720;
+      --sensor: #e0a94a;
+      --sensor-fg: #1a1204;
+      --good: #5fbb84;
+      --power: #e0826f;
+      --line: #2b3944;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0f1720;
+    --surface: #16212c;
+    --ink: #cfe0e8;
+    --fg: #e5edf1;
+    --muted: #8fa3ad;
+    --accent: #6fb2d1;
+    --accent-fg: #0f1720;
+    --sensor: #e0a94a;
+    --sensor-fg: #1a1204;
+    --good: #5fbb84;
+    --power: #e0826f;
+    --line: #2b3944;
+    color-scheme: dark;
+  }
+
+  body { background: var(--bg); color: var(--fg); font-family: var(--font-display); }
+  .page { max-width: 880px; margin: 0 auto; padding: 28px 16px 60px; }
+
+  header.doc { border-bottom: 2px solid var(--ink); padding-bottom: 14px; margin-bottom: 22px; }
+  header.doc h1 { font-size: 1.5rem; margin: 0 0 4px; letter-spacing: -0.01em; }
+  header.doc .meta { font-family: var(--font-mono); font-size: 0.78rem; color: var(--muted); }
+  header.doc .scope { font-size: 0.92rem; color: var(--muted); margin-top: 10px; max-width: 65ch; line-height: 1.5; }
+
+  section.figure-block { margin: 36px 0 30px; }
+  section.figure-block h2 {
+    font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.08em;
+    color: var(--accent); font-family: var(--font-mono); margin: 0 0 12px;
+  }
+  figure { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; }
+  figure svg { display: block; width: 100%; height: auto; }
+  figcaption { font-size: 0.82rem; color: var(--muted); margin-top: 10px; padding: 0 2px; }
+
+  .svg-label { font-family: var(--font-mono); }
+
+  .notes { margin-top: 14px; padding: 0; list-style: none; }
+  .notes li {
+    font-size: 0.85rem; line-height: 1.55; color: var(--fg); padding-left: 1.3em;
+    position: relative; margin-bottom: 6px;
+  }
+  .notes li::before { content: "—"; position: absolute; left: 0; color: var(--muted); }
+
+  table.keytable { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 0.82rem; }
+  table.keytable th, table.keytable td {
+    text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line);
+  }
+  table.keytable th {
+    font-family: var(--font-mono); font-size: 0.7rem; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted); font-weight: 500;
+  }
+  table.keytable td.ref { font-family: var(--font-mono); color: var(--accent); white-space: nowrap; }
+  .keytable-wrap { overflow-x: auto; }
+
+  @media (max-width: 480px) {
+    header.doc h1 { font-size: 1.25rem; }
+  }
+</style>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<div class="page">
+
+  <header class="doc">
+    <h1>Automated Circular-Motion Tank Feeder</h1>
+    <div class="meta">Doc No. AFD-002 &nbsp;·&nbsp; Rev. A &nbsp;·&nbsp; 2026-09-28 &nbsp;·&nbsp; Prepared by Lorenzo</div>
+    <p class="scope">
+      System architecture, mechanical layout, and a feeder-to-phone overview, drawn from the
+      AFD-001 bill of materials.
+      This is a reference sketch for scoping the Fusion 360 model and wiring plan — not a
+      dimensioned CAD drawing. Dimensions marked "illustrative" are placeholders to be replaced
+      once the tank and hardware are measured directly.
+    </p>
+  </header>
+
+  <section class="figure-block">
+    <h2>01 — System architecture (block diagram)</h2>
+    <figure>
+      <div style="overflow-x:auto">
+      <svg viewBox="0 0 940 640" style="min-width:640px" role="img" aria-label="System architecture block diagram. Inside the feeder boundary: structure and rigging, power, control (ESP32 and RTC), sensing (load cell and HX711), and a food path of storage, metering and scatter subsystems. Outside: ceiling support, the user's phone, the WiFi router for time sync, and the aquarium receiving the feed. Lines distinguish power, signal, food, and mechanical load.">
+        <defs>
+          <marker id="aP" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--power)" /></marker>
+          <marker id="aS" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--ink)" /></marker>
+          <marker id="aF" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--sensor)" /></marker>
+          <marker id="aM" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)" /></marker>
+        </defs>
+
+        <!-- external actors -->
+        <g fill="var(--bg)" stroke="var(--muted)" stroke-dasharray="4 3">
+          <rect x="55" y="20" width="190" height="50" rx="6" />
+          <rect x="300" y="20" width="170" height="50" rx="6" />
+          <rect x="500" y="20" width="180" height="50" rx="6" />
+          <rect x="660" y="580" width="240" height="44" rx="6" />
+        </g>
+        <g class="svg-label" text-anchor="middle">
+          <text x="150" y="41" font-size="11" fill="var(--fg)">Ceiling / stand</text>
+          <text x="150" y="57" font-size="9" fill="var(--muted)">mechanical support</text>
+          <text x="385" y="41" font-size="11" fill="var(--fg)">Phone / browser</text>
+          <text x="385" y="57" font-size="9" fill="var(--muted)">user</text>
+          <text x="590" y="41" font-size="11" fill="var(--fg)">WiFi router</text>
+          <text x="590" y="57" font-size="9" fill="var(--muted)">LAN + internet (NTP)</text>
+          <text x="780" y="598" font-size="11" fill="var(--fg)">Aquarium</text>
+          <text x="780" y="614" font-size="9" fill="var(--muted)">54 in H × 36 in ⌀</text>
+        </g>
+
+        <!-- system boundary -->
+        <rect x="30" y="110" width="900" height="440" rx="10" fill="none" stroke="var(--ink)" stroke-width="1.4" stroke-dasharray="8 5" />
+        <text x="46" y="128" class="svg-label" font-size="9" fill="var(--muted)" letter-spacing="0.08em">AFD FEEDER ASSEMBLY — SYSTEM BOUNDARY</text>
+
+        <!-- subsystem panels -->
+        <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.2">
+          <rect x="55" y="140" width="190" height="120" rx="6" />
+          <rect x="55" y="300" width="190" height="150" rx="6" />
+          <rect x="330" y="220" width="230" height="150" rx="6" stroke="var(--accent)" stroke-width="1.6" />
+          <rect x="330" y="410" width="230" height="100" rx="6" />
+          <rect x="660" y="140" width="240" height="80" rx="6" />
+          <rect x="660" y="250" width="240" height="110" rx="6" />
+          <rect x="660" y="390" width="240" height="110" rx="6" />
+        </g>
+
+        <g class="svg-label" font-size="9.5" fill="var(--fg)">
+          <!-- structure -->
+          <text x="67" y="160" font-size="9" fill="var(--accent)" letter-spacing="0.08em">STRUCTURE &amp; RIGGING</text>
+          <text x="67" y="182">6.1–6.4 swivel, rope, anchor</text>
+          <text x="67" y="198">10.5 support cylinder</text>
+          <text x="67" y="214">10.1 housing</text>
+          <text x="67" y="238" font-size="8.5" fill="var(--muted)">static — does not rotate</text>
+          <!-- power -->
+          <text x="67" y="320" font-size="9" fill="var(--accent)" letter-spacing="0.08em">POWER</text>
+          <text x="67" y="342">BAT1 battery</text>
+          <text x="67" y="358">U3 charge / protect</text>
+          <text x="67" y="374">SW1 power switch</text>
+          <text x="67" y="390">U4 buck regulator</text>
+          <text x="67" y="414" font-size="8.5" fill="var(--muted)">out: 5V/3.3V logic rail,</text>
+          <text x="67" y="428" font-size="8.5" fill="var(--muted)">raw-battery motor rail</text>
+          <!-- control -->
+          <text x="342" y="240" font-size="9" fill="var(--accent)" letter-spacing="0.08em">CONTROL</text>
+          <text x="342" y="264" font-size="11">U1 ESP32</text>
+          <text x="342" y="282" fill="var(--muted)">· feeding scheduler</text>
+          <text x="342" y="298" fill="var(--muted)">· web server + JSON API</text>
+          <text x="342" y="314" fill="var(--muted)">· motor / stepper control</text>
+          <text x="342" y="338" font-size="11">U2 RTC (DS3231)</text>
+          <text x="342" y="354" fill="var(--muted)">· keeps time without WiFi</text>
+          <!-- sensing -->
+          <text x="342" y="430" font-size="9" fill="var(--accent)" letter-spacing="0.08em">SENSING</text>
+          <text x="342" y="452">LC1 load cell (under hopper)</text>
+          <text x="342" y="468">U5 HX711 amplifier</text>
+          <text x="342" y="490" font-size="8.5" fill="var(--muted)">→ hopper fill level %</text>
+          <!-- storage -->
+          <text x="672" y="160" font-size="9" fill="var(--accent)" letter-spacing="0.08em">STORAGE</text>
+          <text x="672" y="182">10.1 hopper (food reservoir)</text>
+          <text x="672" y="200" font-size="8.5" fill="var(--muted)">weighed by LC1</text>
+          <!-- metering -->
+          <text x="672" y="270" font-size="9" fill="var(--accent)" letter-spacing="0.08em">METERING</text>
+          <text x="672" y="292">M2 stepper + D2 driver</text>
+          <text x="672" y="308">S1 home sensor</text>
+          <text x="672" y="324">10.4 valve / 10.3 funnel</text>
+          <text x="672" y="346" font-size="8.5" fill="var(--muted)">→ sets portion size</text>
+          <!-- scatter -->
+          <text x="672" y="410" font-size="9" fill="var(--accent)" letter-spacing="0.08em">SCATTER</text>
+          <text x="672" y="432">M1 gear motor + D1 driver</text>
+          <text x="672" y="448">BRG1 bearing</text>
+          <text x="672" y="464">10.2 vaned flinger disc</text>
+          <text x="672" y="486" font-size="8.5" fill="var(--muted)">→ throws feed across tank</text>
+        </g>
+
+        <!-- mechanical load (dotted) -->
+        <g stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="1.5 3.5" fill="none">
+          <line x1="150" y1="140" x2="150" y2="74" marker-end="url(#aM)" />
+          <line x1="245" y1="180" x2="656" y2="180" marker-end="url(#aM)" />
+        </g>
+        <text x="158" y="96" class="svg-label" font-size="8.5" fill="var(--muted)">hangs from</text>
+        <text x="290" y="174" class="svg-label" font-size="8.5" fill="var(--muted)">supports hopper</text>
+
+        <!-- power (thick) -->
+        <g stroke="var(--power)" stroke-width="2.4" fill="none">
+          <line x1="245" y1="340" x2="326" y2="302" marker-end="url(#aP)" />
+          <path d="M245,436 L290,436 L290,535 L630,535 L630,305 L656,305" marker-end="url(#aP)" />
+          <path d="M630,445 L656,445" marker-end="url(#aP)" />
+        </g>
+        <text x="262" y="352" class="svg-label" font-size="8.5" fill="var(--power)">5V / 3.3V</text>
+        <text x="330" y="529" class="svg-label" font-size="8.5" fill="var(--power)">raw battery — motor rail</text>
+
+        <!-- signal / data -->
+        <g stroke="var(--ink)" stroke-width="1.2" fill="none">
+          <line x1="385" y1="74" x2="400" y2="216" marker-start="url(#aS)" marker-end="url(#aS)" />
+          <line x1="590" y1="74" x2="522" y2="216" marker-end="url(#aS)" />
+          <line x1="560" y1="280" x2="656" y2="280" marker-end="url(#aS)" />
+          <line x1="660" y1="330" x2="564" y2="330" marker-end="url(#aS)" />
+          <path d="M560,355 C600,355 610,420 656,420" marker-end="url(#aS)" />
+          <line x1="445" y1="410" x2="445" y2="374" marker-end="url(#aS)" />
+        </g>
+        <g class="svg-label" font-size="8.5" fill="var(--fg)">
+          <text x="382" y="96" text-anchor="end">dashboard — HTTP/JSON over WiFi</text>
+          <text x="592" y="96">NTP time sync</text>
+          <text x="568" y="274">STEP / DIR</text>
+          <text x="568" y="324">home (S1)</text>
+          <text x="566" y="398">PWM</text>
+          <text x="452" y="395">fill level</text>
+        </g>
+
+        <!-- food path (dashed amber) -->
+        <g stroke="var(--sensor)" stroke-width="2" stroke-dasharray="6 4" fill="none">
+          <line x1="780" y1="220" x2="780" y2="246" marker-end="url(#aF)" />
+          <line x1="780" y1="360" x2="780" y2="386" marker-end="url(#aF)" />
+          <line x1="780" y1="500" x2="780" y2="576" marker-end="url(#aF)" />
+        </g>
+        <g class="svg-label" font-size="8.5" fill="var(--sensor)">
+          <text x="788" y="238">food</text>
+          <text x="788" y="378">one portion</text>
+          <text x="788" y="545">scattered feed</text>
+        </g>
+
+        <!-- legend -->
+        <g fill="none">
+          <line x1="40" y1="600" x2="70" y2="600" stroke="var(--power)" stroke-width="2.4" />
+          <line x1="140" y1="600" x2="170" y2="600" stroke="var(--ink)" stroke-width="1.2" />
+          <line x1="280" y1="600" x2="310" y2="600" stroke="var(--sensor)" stroke-width="2" stroke-dasharray="6 4" />
+          <line x1="400" y1="600" x2="430" y2="600" stroke="var(--muted)" stroke-width="1.3" stroke-dasharray="1.5 3.5" />
+        </g>
+        <g class="svg-label" font-size="9" fill="var(--fg)">
+          <text x="76" y="603">power</text>
+          <text x="176" y="603">signal / data</text>
+          <text x="316" y="603">food path</text>
+          <text x="436" y="603">mechanical load</text>
+        </g>
+      </svg>
+      </div>
+      <figcaption>
+        Fig. 01 — Top-level architecture. Seven subsystems sit inside the feeder boundary; four
+        external actors sit outside it. Control (U1) is the hub for every signal, power fans out
+        on two rails, and food moves in one direction only: storage → metering → scatter → tank.
+      </figcaption>
+    </figure>
+    <ul class="notes">
+      <li>Read this as the table of contents for the rest of the project: each panel maps to one BOM section, and each labeled line is an interface you'll have to design — a connector, a protocol, or a mechanical joint.</li>
+      <li>The router is only needed for NTP time sync and for reaching the dashboard on your home network. If WiFi drops, the RTC keeps the schedule running; only the dashboard goes dark.</li>
+      <li>The load cell sits physically under the hopper, so it's drawn in Sensing but weighs what's in Storage. Its mount has to carry the hopper's full weight without binding, or the readings drift.</li>
+    </ul>
+  </section>
+
+  <section class="figure-block">
+    <h2>02 — Mechanical elevation (side view)</h2>
+    <figure>
+      <svg viewBox="0 0 440 660" role="img" aria-label="Side-view elevation of the feeder hanging inside the tank: ceiling anchor, swivel, rope, electronics enclosure, hopper, interchangeable metering module, central support cylinder, and flinger disc, with the tank outline and waterline for context.">
+        <defs>
+          <marker id="arrow1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        <g stroke="var(--ink)" fill="none" color="var(--ink)">
+
+          <!-- Tank outline -->
+          <rect x="30" y="70" width="380" height="560" rx="6" stroke="var(--muted)" stroke-dasharray="4 4" />
+          <line x1="30" y1="205" x2="410" y2="205" stroke="var(--muted)" stroke-dasharray="2 5" />
+          <text x="414" y="209" class="svg-label" font-size="10" fill="var(--muted)" stroke="none">waterline (approx.)</text>
+          <text x="36" y="618" class="svg-label" font-size="10" fill="var(--muted)" stroke="none">tank: 54 in H × 36 in ⌀ (existing)</text>
+
+          <!-- Ceiling / anchor -->
+          <rect x="210" y="14" width="20" height="8" fill="var(--ink)" stroke="none" />
+          <line x1="220" y1="22" x2="220" y2="34" />
+          <text x="236" y="22" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">ceiling anchor — 6.3</text>
+
+          <!-- quick release + swivel -->
+          <ellipse cx="220" cy="40" rx="6" ry="4" />
+          <text x="236" y="43" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">quick-release link — 6.4</text>
+          <circle cx="220" cy="58" r="8" />
+          <circle cx="220" cy="58" r="2.5" fill="var(--ink)" stroke="none" />
+          <text x="236" y="61" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">swivel — 6.1</text>
+
+          <!-- rope -->
+          <line x1="220" y1="66" x2="220" y2="120" stroke-dasharray="3 3" />
+          <text x="236" y="95" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">suspension rope — 6.2</text>
+
+          <!-- electronics enclosure, offset -->
+          <rect x="290" y="78" width="110" height="56" rx="4" stroke-dasharray="3 3" />
+          <text x="345" y="72" class="svg-label" font-size="10" fill="var(--accent)" stroke="none" text-anchor="middle">electronics enclosure</text>
+          <text x="298" y="98" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">U1 ESP32 · U2 RTC</text>
+          <text x="298" y="111" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">BAT1 · U3 · U4 · SW1</text>
+          <text x="298" y="124" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">(see fig. 01)</text>
+          <line x1="290" y1="106" x2="245" y2="118" stroke-dasharray="2 3" />
+
+          <!-- hopper (trapezoid) -->
+          <polygon points="175,120 265,120 250,175 190,175" />
+          <text x="272" y="140" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">hopper — 10.1</text>
+          <text x="272" y="153" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">translucent housing</text>
+          <circle cx="196" cy="168" r="3" fill="var(--accent)" stroke="none" />
+          <text x="130" y="165" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="end" stroke="none">LC1 load cell</text>
+          <line x1="180" y1="163" x2="134" y2="163" stroke-dasharray="2 3" />
+
+          <!-- metering module -->
+          <rect x="190" y="175" width="60" height="40" />
+          <text x="256" y="184" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">metering module — 10.3 / 10.4</text>
+          <text x="256" y="197" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">(funnel-ring or rotary valve —</text>
+          <text x="256" y="208" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">interchangeable)</text>
+          <rect x="250" y="180" width="34" height="20" />
+          <text x="267" y="193" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="middle" stroke="none">M2</text>
+          <text x="150" y="184" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="end" stroke="none">D2 stepper driver</text>
+          <circle cx="196" cy="211" r="3" fill="var(--accent)" stroke="none" />
+          <text x="150" y="214" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="end" stroke="none">S1 home sensor</text>
+
+          <!-- central cylinder shaft -->
+          <rect x="205" y="215" width="30" height="230" />
+          <text x="242" y="330" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">central support cylinder</text>
+          <text x="242" y="343" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">(static — swivel to disc bearing)</text>
+          <line x1="330" y1="215" x2="330" y2="445" marker-start="url(#arrow1)" marker-end="url(#arrow1)" />
+          <text x="336" y="333" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">length ~10–14 in</text>
+          <text x="336" y="345" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">(illustrative)</text>
+
+          <!-- gear motor near base -->
+          <rect x="150" y="400" width="42" height="30" />
+          <text x="171" y="419" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="middle" stroke="none">M1</text>
+          <text x="146" y="392" class="svg-label" font-size="9" fill="var(--fg)" text-anchor="middle" stroke="none">gear motor + D1</text>
+          <line x1="171" y1="400" x2="205" y2="380" stroke-dasharray="2 3" />
+
+          <!-- bearing -->
+          <circle cx="220" cy="448" r="5" />
+          <text x="228" y="452" class="svg-label" font-size="9" fill="var(--fg)" stroke="none">BRG1</text>
+
+          <!-- flinger disc -->
+          <ellipse cx="220" cy="465" rx="120" ry="16" />
+          <path d="M 130 465 q 90 -14 180 0" stroke-dasharray="2 3" />
+          <text x="352" y="469" class="svg-label" font-size="10" fill="var(--fg)" stroke="none">flinger disc — 10.2</text>
+          <text x="352" y="482" class="svg-label" font-size="9" fill="var(--muted)" stroke="none">(curved vanes)</text>
+          <line x1="100" y1="495" x2="340" y2="495" marker-start="url(#arrow1)" marker-end="url(#arrow1)" />
+          <text x="220" y="510" class="svg-label" font-size="9" fill="var(--muted)" text-anchor="middle" stroke="none">⌀ ~8–10 in — size to tank ⌀ and desired throw radius</text>
+
+          <!-- overall hang dimension -->
+          <line x1="392" y1="22" x2="392" y2="465" marker-start="url(#arrow1)" marker-end="url(#arrow1)" />
+          <text x="398" y="245" class="svg-label" font-size="9" fill="var(--muted)" stroke="none" transform="rotate(90 398 245)" text-anchor="middle">overall hang height — set so disc clears waterline with service margin</text>
+
+        </g>
+      </svg>
+      <figcaption>
+        Fig. 02 — Rough elevation, top to bottom: ceiling anchor and swivel, a rope drop, an
+        offset electronics enclosure, the hopper and interchangeable metering module, the
+        static support cylinder, and the motor-driven flinger disc near the waterline.
+        Item numbers match the AFD-001 BOM; dimensions are placeholders.
+      </figcaption>
+    </figure>
+    <ul class="notes">
+      <li>The electronics enclosure is drawn off to the side because it should stay above the waterline and out of splash — exact mount point (on the rope, on a separate bracket, or on the tank rim) is still open.</li>
+      <li>Cylinder length and disc diameter are the two dimensions that actually drive the rest of the geometry — worth settling those first, even roughly, before modeling anything else in Fusion 360.</li>
+      <li>Nothing here rotates the whole housing (that idea was dropped) — only the disc (M1) and the metering plate (M2) turn; the cylinder, hopper, and rope stay fixed.</li>
+    </ul>
+  </section>
+
+  <section class="figure-block">
+    <h2>03 — System overview: feeder to phone</h2>
+    <figure>
+      <svg viewBox="0 0 920 460" role="img" aria-label="Illustration of the feeder as a translucent housing with two internal components picked out in solid color — the weight sensor and the onboard web server — each connecting wirelessly out to a phone showing the dashboard interface, to show the system extends beyond the physical device.">
+        <defs>
+          <marker id="arrow3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+            <path d="M0,0 L10,5 L0,10 z" fill="currentColor" />
+          </marker>
+        </defs>
+
+        <!-- ===== Feeder: translucent housing ===== -->
+        <g>
+          <line x1="190" y1="22" x2="190" y2="66" stroke="var(--muted)" stroke-dasharray="3 3" fill="none" />
+          <circle cx="190" cy="70" r="7" stroke="var(--muted)" fill="none" />
+          <text x="204" y="40" class="svg-label" font-size="10" fill="var(--muted)">rope + swivel</text>
+
+          <!-- translucent capsule: hopper -> stem -> disc -->
+          <path d="M 140,90
+                   C 140,78 240,78 240,90
+                   L 232,150
+                   C 232,160 148,160 148,150
+                   Z
+                   M 178,160 L 202,160 L 202,250 L 178,250 Z
+                   M 190,258 m -92,0 a 92,15 0 1,0 184,0 a 92,15 0 1,0 -184,0"
+                fill="var(--accent)" fill-opacity="0.10" stroke="var(--muted)" stroke-dasharray="4 3" />
+          <text x="190" y="290" class="svg-label" font-size="10" fill="var(--muted)" text-anchor="middle">feeder — translucent housing</text>
+
+          <!-- solid callout: weight sensor -->
+          <rect x="150" y="104" width="86" height="26" rx="13" fill="var(--sensor)" stroke="none" />
+          <text x="193" y="121" class="svg-label" font-size="10" fill="var(--sensor-fg)" text-anchor="middle" stroke="none">⚖ weight sensor</text>
+
+          <!-- solid callout: web server -->
+          <rect x="156" y="176" width="74" height="26" rx="13" fill="var(--accent)" stroke="none" />
+          <text x="193" y="193" class="svg-label" font-size="9.5" fill="var(--accent-fg)" text-anchor="middle" stroke="none">⌁ web server</text>
+        </g>
+
+        <!-- ===== Connecting lines ===== -->
+        <path d="M 236,117 C 400,90 520,80 560,90" fill="none" stroke="var(--sensor)" stroke-width="1.6" marker-end="url(#arrow3)" />
+        <text x="400" y="80" class="svg-label" font-size="9.5" fill="var(--sensor)">food-level reading</text>
+
+        <path d="M 230,189 C 400,220 480,235 560,235" fill="none" stroke="var(--accent)" stroke-width="1.6" marker-end="url(#arrow3)" />
+        <text x="380" y="255" class="svg-label" font-size="9.5" fill="var(--accent)">serves the dashboard + data (WiFi)</text>
+
+        <!-- wifi arcs on the server line -->
+        <g stroke="var(--accent)" fill="none" stroke-width="1.4" transform="translate(430,205)">
+          <path d="M -10,10 A 14,14 0 0 1 10,10" />
+          <path d="M -18,18 A 25,25 0 0 1 18,18" />
+          <circle cx="0" cy="10" r="1.6" fill="var(--accent)" stroke="none" />
+        </g>
+
+        <!-- ===== Phone illustration ===== -->
+        <g>
+          <rect x="660" y="60" width="170" height="300" rx="20" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.6" />
+          <rect x="674" y="80" width="142" height="260" rx="4" fill="var(--bg)" stroke="var(--line)" />
+
+          <text x="745" y="98" class="svg-label" font-size="9" fill="var(--muted)" text-anchor="middle">Tank Feeder</text>
+          <circle cx="800" cy="95" r="3" fill="var(--good)" stroke="none" />
+
+          <!-- mini gauge -->
+          <circle cx="745" cy="150" r="34" fill="none" stroke="var(--line)" stroke-width="8" />
+          <path d="M 745,116 A 34,34 0 1 1 715,168" fill="none" stroke="var(--sensor)" stroke-width="8" stroke-linecap="round" />
+          <text x="745" y="155" class="svg-label" font-size="13" fill="var(--fg)" text-anchor="middle">72%</text>
+          <text x="745" y="197" class="svg-label" font-size="8" fill="var(--muted)" text-anchor="middle">hopper level</text>
+
+          <rect x="694" y="220" width="102" height="28" rx="7" fill="var(--accent)" stroke="none" />
+          <text x="745" y="238" class="svg-label" font-size="9" fill="var(--accent-fg)" text-anchor="middle">Dispense now</text>
+
+          <rect x="694" y="260" width="102" height="14" rx="4" fill="var(--surface)" stroke="var(--line)" />
+          <rect x="694" y="280" width="102" height="14" rx="4" fill="var(--surface)" stroke="var(--line)" />
+          <text x="700" y="270" class="svg-label" font-size="7" fill="var(--muted)">8:00 AM</text>
+          <text x="700" y="290" class="svg-label" font-size="7" fill="var(--muted)">6:00 PM</text>
+        </g>
+        <text x="745" y="382" class="svg-label" font-size="10" fill="var(--fg)" text-anchor="middle">your phone — dashboard</text>
+      </svg>
+      <figcaption>
+        Fig. 03 — The feeder drawn as a translucent housing, with the two components that
+        actually leave the box picked out in solid color: the weight sensor (LC1/U5) and the
+        onboard web server (U1). Both reach the phone over WiFi — one carries the food-level
+        reading, the other serves the dashboard page itself and the data it displays.
+      </figcaption>
+    </figure>
+    <ul class="notes">
+      <li>The "web server" is the ESP32 (U1) — the same chip doing motor/scheduling control also hosts the dashboard page and answers its API calls, so there's no separate server box anywhere in the system.</li>
+      <li>The weight sensor's line is drawn separately from the server's because, logically, it's just one input among several (battery, RTC, schedule) that the server reads and then reports — it doesn't talk to the phone on its own.</li>
+      <li>This view deliberately leaves out the motor/stepper/driver detail from the mechanical sketch — it's here to show that the system's edge is a phone screen, not the feeder housing, not to re-document the wiring.</li>
+    </ul>
+  </section>
+
+  <section class="figure-block">
+    <h2>Reference key</h2>
+    <div class="keytable-wrap">
+      <table class="keytable">
+        <thead><tr><th>Ref.</th><th>Component</th><th>BOM section</th></tr></thead>
+        <tbody>
+          <tr><td class="ref">U1</td><td>ESP32 dev board</td><td>1. Control &amp; compute</td></tr>
+          <tr><td class="ref">U2</td><td>DS3231 RTC module</td><td>1. Control &amp; compute</td></tr>
+          <tr><td class="ref">M1 / D1</td><td>Gear motor + driver (flinger disc)</td><td>2. Motion — flinger disc drive</td></tr>
+          <tr><td class="ref">BRG1</td><td>Flanged ball bearing</td><td>2. Motion — flinger disc drive</td></tr>
+          <tr><td class="ref">M2 / D2 / S1</td><td>Stepper, driver, home sensor (metering valve)</td><td>3. Motion — rotary metering valve</td></tr>
+          <tr><td class="ref">BAT1 / U3 / U4 / SW1</td><td>Battery, charge module, regulator, switch</td><td>4. Power</td></tr>
+          <tr><td class="ref">LC1 / U5</td><td>Load cell + HX711 amplifier</td><td>5. Sensing</td></tr>
+          <tr><td class="ref">6.1–6.4</td><td>Swivel, rope, ceiling anchor, quick-release</td><td>6. Rigging &amp; suspension</td></tr>
+          <tr><td class="ref">10.1–10.5</td><td>Housing, disc, funnel/valve plates, cylinder</td><td>10. 3D-printed parts</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+</div>
+
+</body></html>

@@ -1,0 +1,27 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pytest ruff
+      - run: ruff check software/sim software/tools cad/scripts docs tests
+      - run: python -m pytest -q tests
+
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - run: arduino-cli core install esp32:esp32 --additional-urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - run: arduino-cli lib install ArduinoJson HX711 RTClib
+      - run: cp software/firmware/afd_firmware/secrets.h.example software/firmware/afd_firmware/secrets.h
+      - name: Compile (simulated hardware)
+        run: arduino-cli compile --fqbn esp32:esp32:esp32 software/firmware/afd_firmware
+      - name: Compile (real hardware)
+        run: |
+          sed -i 's/#define SIMULATE_HARDWARE 1/#define SIMULATE_HARDWARE 0/' software/firmware/afd_firmware/config.h
+          arduino-cli compile --fqbn esp32:esp32:esp32 software/firmware/afd_firmware
