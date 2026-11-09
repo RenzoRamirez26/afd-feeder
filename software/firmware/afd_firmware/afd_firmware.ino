@@ -24,6 +24,7 @@
 
 #include <WiFi.h>
 #include <WebServer.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <ArduinoJson.h>
 #include <time.h>
@@ -368,6 +369,12 @@ void connectWifi() {
   Serial.println();
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("[wifi] %s  http://%s/\n", WIFI_SSID, WiFi.localIP().toString().c_str());
+    if (MDNS.begin(MDNS_HOSTNAME)) {
+      MDNS.addService("http", "tcp", 80);
+      Serial.printf("[wifi] also http://%s.local/\n", MDNS_HOSTNAME);
+    } else {
+      Serial.println("[wifi] mDNS failed to start");
+    }
     configTzTime(TZ_INFO, NTP_SERVER);
   } else {
     apMode = true;

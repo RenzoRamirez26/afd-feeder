@@ -90,12 +90,19 @@ make sim        # dashboard + simulated feeder at http://localhost:8080
 
 Open <http://localhost:8080>, press **Dispense now**, and watch the hopper weight drop through a full cycle.
 
+**On the real feeder.** Once flashed, the feeder answers at <http://afd.local> on the same Wi-Fi. Scan to open:
+
+<p align="center"><img src="docs/images/dashboard_qr.svg" alt="QR code for http://afd.local" width="160"></p>
+
+`make qr` makes one for your laptop's address instead, for a demo of the simulator from a phone.
+
 | Command | What it does | Needs |
 |---|---|---|
 | `make sim-locked` | Same, behind a password (`PASSWORD=fish` by default) | – |
 | `make test` | API contract test against the simulator | `pip install pytest` |
 | `make lint` | Ruff over the Python | `pip install ruff` |
 | `make embed` | Bake `index.html` into `dashboard_html.h` for the firmware | – |
+| `make qr` | QR code for the dashboard URL, printed to the terminal and saved to `docs/images` (`URL=http://afd.local`) | `pip install segno` |
 | `make telemetry-up` / `make telemetry-down` | Start / stop InfluxDB + Grafana at <http://localhost:3000> (admin/admin) | Docker Desktop |
 | `make bridge` | Poll the feeder into InfluxDB every 10 s (`BRIDGE_ARGS="--feeder http://<esp32-ip>"`) | `make telemetry-up` |
 | `make cad` | Regenerate STEP/STL exports and previews | `pip install cadquery` |
@@ -109,7 +116,7 @@ On Windows without `make`, run the Python scripts the Makefile lists directly.
 1. Copy `software/firmware/afd_firmware/secrets.h.example` to `secrets.h` and fill in Wi-Fi and the dashboard password. `secrets.h` is git-ignored.
 2. In `config.h`, set `SIMULATE_HARDWARE 0` and check the pin map against your wiring.
 3. Install ESP32 board package 3.x plus the ArduinoJson, HX711 and RTClib libraries in the Arduino IDE.
-4. Board: **ESP32 Dev Module**. Upload, open Serial Monitor at 115200 for the IP address.
+4. Board: **ESP32 Dev Module**. Upload, then open <http://afd.local> (or Serial Monitor at 115200 for the IP address).
 5. Tag the commit you flashed: `git tag v0.1-flashed`.
 
 </details>

@@ -2,5 +2,6 @@
 pytest
 ruff
 reportlab
+segno        # QR code for the dashboard URL (make qr)
 matplotlib
 # cadquery   # uncomment to regenerate STEP/STL exports (large install)

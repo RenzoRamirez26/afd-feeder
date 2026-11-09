@@ -1,5 +1,5 @@
 # Project verbs. Run `make` with no target to list them.
-.PHONY: help sim sim-locked embed test lint telemetry-up telemetry-down bridge cad drawing arch bom docs clean
+.PHONY: help sim sim-locked embed qr test lint telemetry-up telemetry-down bridge cad drawing arch bom docs clean
 
 PY ?= python3
 
@@ -7,6 +7,7 @@ help:
 	@echo "  make sim        run the simulated feeder + dashboard at http://localhost:8080"
 	@echo "  make sim-locked same, with a password (PASSWORD=...)"
 	@echo "  make embed      regenerate firmware/dashboard_html.h from dashboard/index.html"
+	@echo "  make qr         QR code for the dashboard URL, printed and saved to docs/images (make qr URL=http://afd.local)"
 	@echo "  make test       API contract test against the simulator (pytest)"
 	@echo "  make lint       ruff check on the Python"
 	@echo "  make telemetry-up   InfluxDB + Grafana in Docker: http://localhost:3000 (admin/admin)"
@@ -28,6 +29,10 @@ sim-locked:
 
 embed:
 	$(PY) software/tools/embed_dashboard.py
+
+URL ?=
+qr:
+	$(PY) software/tools/make_qr.py $(URL)
 
 test:
 	$(PY) -m pytest -q tests

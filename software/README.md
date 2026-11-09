@@ -17,6 +17,7 @@ afd_software/
      secrets.h.example          copy to secrets.h; holds Wi-Fi and dashboard password
      dashboard_html.h           generated from dashboard/index.html
   tools/embed_dashboard.py      regenerates dashboard_html.h
+  tools/make_qr.py              QR code for the dashboard URL (make qr)
   telemetry/                    Grafana + InfluxDB in Docker and bridge.py (history, off-board) -> telemetry/README.md
 ```
 
@@ -28,7 +29,8 @@ python sim/sim_server.py
 ```
 
 Open http://localhost:8080. From a phone on the same Wi-Fi, use your computer's
-address instead of localhost (`ipconfig` on Windows, `ifconfig` on Mac).
+address instead of localhost (`ipconfig` on Windows, `ifconfig` on Mac), or run
+`make qr` and scan the code it prints: it finds the laptop's LAN address itself.
 
 Useful options:
 
@@ -58,7 +60,11 @@ the page switches to a built-in demo mode so it still shows something.
 2. Copy `secrets.h.example` to `secrets.h`; enter your Wi-Fi name and password,
    and the dashboard password (leave `DASH_PASSWORD ""` to disable the login).
 3. Leave `SIMULATE_HARDWARE 1` in `config.h`.
-4. Flash. The Serial Monitor (115200) prints the board's address; open it in a browser.
+4. Flash. Open http://afd.local in a browser: the board advertises itself over mDNS
+   as `afd` (`MDNS_HOSTNAME` in `config.h`), so the address stays the same whatever IP
+   the router hands out. The Serial Monitor (115200) prints the IP as well, for networks
+   that block mDNS (some campus and guest Wi-Fi). `docs/images/dashboard_qr.svg` is a QR
+   code for http://afd.local; print it and stick it on the feeder.
 
 In this mode the Serial Monitor accepts single-letter commands:
 `r` refill hopper, `e` empty hopper, `j` arm a jam for the next cycle, `b` set the battery low.
@@ -92,6 +98,19 @@ The dashboard, the simulator and the firmware all use this. Keep them in step.
 | POST | `/api/sim/refill`, `/api/sim/empty`, `/api/sim/jam` | | simulator only |
 
 Times are ISO 8601 in the feeder's local time zone (`TZ_INFO` in `config.h`).
+
+## QR code for the dashboard
+
+```
+make qr                        # http://<this laptop's LAN IP>:8080, for a simulator demo
+make qr URL=http://afd.local   # the real feeder (this is the one committed in docs/images)
+python3 tools/make_qr.py URL --out path/to/file.svg --scale 8
+```
+
+`tools/make_qr.py` prints the code to the terminal (scan it straight off the screen) and
+writes an SVG with the URL as a caption, a plain PNG beside it, and a `.txt` with the URL.
+It needs `segno` (pure Python, `pip install segno`). The laptop address comes from the
+socket the OS would use to reach the internet; nothing is sent.
 
 ## Editing the dashboard
 

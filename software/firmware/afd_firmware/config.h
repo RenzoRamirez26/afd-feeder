@@ -35,5 +35,6 @@
 #define BATTERY_WARN_VOLTS  6.8f
 
 #define MAX_SCHEDULE        12
+#define MDNS_HOSTNAME       "afd"           // dashboard answers at http://afd.local
 #define NTP_SERVER          "pool.ntp.org"
 #define TZ_INFO             "EST5EDT,M3.2.0,M11.1.0"   // US Eastern
