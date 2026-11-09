@@ -63,12 +63,12 @@ More: the [mechanical elevation and feeder-to-phone sketch](docs/diagrams/tank_f
 
 | Status | Feature | Notes |
 |:-:|---|---|
-| 🎉 | **Phone dashboard** | Single HTML file. Food level gauge, status, schedule editor, Dispense now. Falls back to demo data when no feeder answers. |
+| 🎉 | **Phone dashboard** | Single HTML file on Alpine.js (inlined). Food level gauge, status, schedule editor, Dispense now, accessible tare confirmation, toast notifications. Falls back to demo data when no feeder answers. |
 | 🎉 | **Simulated feeder** | `software/sim/sim_server.py`, Python standard library only. Same JSON API as the ESP32; can inject a jam or refill the hopper. |
 | 🎉 | **ESP32 firmware** | Non-blocking dispense state machine, jam detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
 | 🎉 | **Hardware abstraction layer** | One `#define` flips the firmware between simulated and real hardware. CI compiles both. |
 | 🎉 | **API contract test** | `tests/test_api_contract.py` runs the simulator and checks every endpoint on each push. |
-| 🎉 | **Dashboard themes (Pico/Alpine variants)** | Auto / Light / Dark / Aquarium selector in the Pico.css and Alpine.js dashboard variants, remembered per browser. |
+| 🎉 | **Dashboard themes** | Auto / Light / Dark / Aquarium selector on the main page and the Pico.css variant, remembered per browser. Plain-JS and Grafana-style variants in `software/dashboard/variants/`. |
 | 🔧 | **Telemetry: Grafana + InfluxDB stack and bridge (laptop/Pi, not the ESP32)** | `software/telemetry/`: Docker stack plus `bridge.py`, which polls `/api/status` into InfluxDB for a provisioned Grafana dashboard. History and alerts only; control stays on the phone dashboard. |
 | 🎉 | **Mathematical model** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
 | 🎉 | **Parametric CAD** | CadQuery scripts export STEP/STL for the disc, valve plate and funnel, plus an orthographic drawing. |

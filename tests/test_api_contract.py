@@ -17,7 +17,8 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SIM = ROOT / "software" / "sim" / "sim_server.py"
 DASHBOARDS = ROOT / "software" / "dashboard"
-VARIANTS = ["grafana", "pico", "alpine"]
+VARIANTS = ["grafana", "pico", "vanilla"]
+THEMED_PAGES = ["index.html", "variants/pico.html"]
 API_PATHS = ["/api/status", "/api/dispense", "/api/schedule", "/api/tare",
              "/api/sim/refill", "/api/sim/empty", "/api/sim/jam"]
 
@@ -149,11 +150,21 @@ def test_dashboard_variant_is_served_and_speaks_the_same_api(sim, name):
         assert label in page, f"{name}.html lacks the {label!r} control"
 
 
-@pytest.mark.parametrize("name", ["pico", "alpine"])
-def test_themed_variants_have_a_persisted_theme_selector(name):
-    page = (DASHBOARDS / "variants" / f"{name}.html").read_text(encoding="utf-8")
+@pytest.mark.parametrize("rel", THEMED_PAGES)
+def test_themed_pages_have_a_persisted_theme_selector(rel):
+    page = (DASHBOARDS / rel).read_text(encoding="utf-8")
     for needle in ('id="theme"', "data-theme", "data-accent", "afd.theme", "Aquarium"):
-        assert needle in page, f"{name}.html lacks {needle!r}"
+        assert needle in page, f"{rel} lacks {needle!r}"
+
+
+def test_index_is_structured_alpine_with_an_accessible_tare_dialog():
+    page = (DASHBOARDS / "index.html").read_text(encoding="utf-8")
+    for needle in ("Alpine.data(", "Alpine.store(", 'role="dialog"', 'aria-modal="true"', "aria-labelledby",
+                   'role="status"', 'aria-live="polite"', ":aria-busy", '$dispatch("toast"', '$watch("status.lastError"'):
+        assert needle in page, f"index.html lacks {needle!r}"
+    assert "confirm(" not in page, "tare must use the modal, not a browser confirm()"
+    for p in API_PATHS:
+        assert p in page
 
 
 def test_unknown_or_traversing_variant_paths_are_rejected(sim):
