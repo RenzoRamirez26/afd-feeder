@@ -1,7 +1,7 @@
 # Project verbs. Run `make` with no target to list them.
 .PHONY: help sim sim-locked embed test lint cad drawing arch bom docs clean
 
-PY ?= python
+PY ?= python3
 
 help:
 	@echo "  make sim        run the simulated feeder + dashboard at http://localhost:8080"
