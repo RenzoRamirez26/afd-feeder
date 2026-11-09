@@ -4,6 +4,7 @@ One line per decision, newest first. Record what was decided, why, and what evid
 
 | Date | Decision | Why / evidence |
 |---|---|---|
+| 2026-11-09 | Firmware targets ESP32 Arduino core 3.x (what CI installs) and also builds on 2.x via `ESP_ARDUINO_VERSION_MAJOR` guards | Core 3.x dropped the channel-based LEDC API (`ledcSetup` / `ledcAttachPin`); the real-hardware CI build failed to compile |
 | 2026-11-09 | Firmware talks to hardware only through `hal.h`, with a simulated and a real implementation | Lets all software be built and tested before any part arrives |
 | 2026-11-09 | One JSON API shared by dashboard, simulator and firmware; guarded by `tests/test_api_contract.py` | The three are developed separately and must not drift |
 | 2026-11-09 | BOM Rev. B: 10 kg load cell, NEMA 17 option, fixed lower valve plate, three-line suspension, two-cell pack | Findings of the mathematical model report |

@@ -33,9 +33,15 @@ void hal_begin() {
   pinMode(PIN_BATTERY_ADC, INPUT);
   analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);   // ~0 to 3.1 V range
 
+  // Arduino core 3.x replaced the channel-based LEDC API with a pin-based one.
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(PIN_MOTOR_PWM, PWM_FREQ, PWM_BITS);
+  ledcWrite(PIN_MOTOR_PWM, 0);
+#else
   ledcSetup(PWM_CHANNEL, PWM_FREQ, PWM_BITS);
   ledcAttachPin(PIN_MOTOR_PWM, PWM_CHANNEL);
   ledcWrite(PWM_CHANNEL, 0);
+#endif
 
   scale.begin(PIN_HX711_DOUT, PIN_HX711_SCK);
   scale.set_scale(SCALE_FACTOR);
@@ -57,7 +63,11 @@ void hal_tare() { scale.tare(LOADCELL_SAMPLES); }
 
 void hal_motorSetDuty(uint8_t percent) {
   if (percent > 100) percent = 100;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(PIN_MOTOR_PWM, (uint32_t)percent * 255 / 100);
+#else
   ledcWrite(PWM_CHANNEL, (uint32_t)percent * 255 / 100);
+#endif
 }
 
 void hal_stepperStep(int8_t dir) {
