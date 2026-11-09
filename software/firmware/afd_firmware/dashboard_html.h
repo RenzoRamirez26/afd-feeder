@@ -116,16 +116,16 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
     background: transparent; color: var(--muted); cursor: pointer; }
   .range-btn.active { border-color: var(--accent); color: var(--accent); }
   .plot { position: relative; height: 200px; touch-action: pan-y; }
-  .plot svg { display: block; overflow: visible; }
+  .plot svg { display: block; width: 100%; height: 200px; }
   .plot .grid { fill: none; stroke: var(--line); stroke-width: 1; }
   .plot .band { fill: var(--bad); opacity: 0.1; }
-  .plot .area { fill: var(--accent); opacity: 0.12; }
   .plot .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
   .plot .xhair { stroke: var(--muted); stroke-dasharray: 3 3; }
   .plot .dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
   .plot .ylab, .plot .xlab { position: absolute; font: 10px var(--font-mono); color: var(--muted); pointer-events: none; white-space: nowrap; }
   .plot .ylab { left: 0; width: 40px; text-align: right; transform: translateY(-50%); }
   .plot .xlab { bottom: 0; transform: translateX(-50%); }
+  .plot .xlab.end { transform: translateX(-100%); } .plot .xlab.start { transform: none; }
   .plot .tip { position: absolute; top: 4px; padding: 4px 8px; border-radius: 6px; background: var(--fg); color: var(--bg);
     font: 11px var(--font-mono); white-space: nowrap; pointer-events: none; }
   .plot-msg { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.8rem; }
@@ -205,8 +205,9 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
     </div>
 
 
-    <!-- 24 h hopper history: samples from the feeder's /api/history plus the live reading -->
-    <div class="card history" x-data="history" @status.window="onStatus($event.detail)">
+    <!-- 24 h hopper history: samples from the feeder's /api/history plus the live reading.
+         Everything is positioned on the feeder's clock (status.time), never the browser's. -->
+    <div class="card history" x-data="history" @status.window="onStatus($event.detail)" @history-refresh.window="load()">
       <div class="card-head">
         <h2>History</h2>
         <div class="ranges" role="group" aria-label="Time range">
@@ -216,21 +217,26 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
           </template>
         </div>
       </div>
-      <div class="plot" x-ref="plot" @pointermove="onMove($event)" @pointerdown="onMove($event)" @pointerleave="hover = null">
-        <svg x-ref="svg" :viewBox="'0 0 ' + w + ' ' + h" :width="w" :height="h" role="img"
+      <div class="plot" x-ref="plot" :data-last-g="frame.lastG" :data-points="frame.pts.length"
+           @pointermove="onMove($event)" @pointerdown="onMove($event)" @pointerleave="hover = null">
+        <svg x-ref="svg" :viewBox="'0 0 ' + w + ' ' + h" preserveAspectRatio="none" role="img"
              :aria-label="'Hopper grams over the last ' + range + (range === 1 ? ' hour' : ' hours')">
-          <rect class="band" x-show="frame.band" :x="pad.l" :y="frame.band ? frame.band.y : 0" :width="w - pad.l - pad.r" :height="frame.band ? frame.band.h : 0"/>
+          <defs>
+            <clipPath id="plotClip"><rect :x="pad.l" :y="pad.t" :width="plotW" :height="plotH"/></clipPath>
+          </defs>
           <path class="grid" :d="frame.gridPath"/>
-          <path class="area" :d="frame.area"/>
-          <polyline class="line" :points="frame.line"/>
-          <line class="xhair" x-show="frame.hover" :x1="frame.hover ? frame.hover.x : 0" :x2="frame.hover ? frame.hover.x : 0" :y1="pad.t" :y2="h - pad.b"/>
-          <circle class="dot" x-show="frame.hover" :cx="frame.hover ? frame.hover.x : 0" :cy="frame.hover ? frame.hover.y : 0" r="4"/>
+          <g clip-path="url(#plotClip)">
+            <rect class="band" x-show="frame.band" :x="pad.l" :y="frame.band ? frame.band.y : 0" :width="plotW" :height="frame.band ? frame.band.h : 0"/>
+            <polyline class="line" :points="frame.line"/>
+            <line class="xhair" x-show="frame.hover" :x1="frame.hover ? frame.hover.x : 0" :x2="frame.hover ? frame.hover.x : 0" :y1="pad.t" :y2="pad.t + plotH"/>
+            <circle class="dot" x-show="frame.hover" :cx="frame.hover ? frame.hover.x : 0" :cy="frame.hover ? frame.hover.y : 0" r="4"/>
+          </g>
         </svg>
         <template x-for="tk in frame.yTicks" :key="tk.v">
           <span class="ylab" :style="{ top: tk.y + 'px' }" x-text="tk.label"></span>
         </template>
         <template x-for="tk in frame.xTicks" :key="tk.t">
-          <span class="xlab" :style="{ left: tk.x + 'px' }" x-text="tk.label"></span>
+          <span class="xlab" :class="tk.anchor" :style="{ left: tk.x + 'px' }" x-text="tk.label"></span>
         </template>
         <div class="tip" x-show="frame.hover" :style="{ left: (frame.hover ? Math.max(0, Math.min(frame.hover.x + 10, w - 170)) : 0) + 'px' }"
              x-text="frame.hover ? frame.hover.label : ''"></div>
@@ -329,108 +335,129 @@ document.addEventListener("alpine:init", function () {
 
 
   // ---------- 24 h history chart ----------
-  // Samples come from the feeder (/api/history, one a minute plus one around each dispense),
-  // refreshed every minute; the live /api/status reading is appended as the newest point in between.
+  // Samples come from the feeder (/api/history: one a minute plus one at the start and end of each
+  // dispense). The live /api/status reading is appended as the newest point on every poll. All
+  // positions use the feeder's clock (status.time), so a simulator running at --speed 300 still
+  // lines up; the browser clock plays no part in chart geometry. #range=6 in the URL preselects a range.
   Alpine.data('history', function () {
     return {
-      samples: [],                    // [{t: ms, g: grams}] oldest first
-      live: null,                     // newest status reading, shown until the next fetch
+      samples: [],                    // [{t: ms on the feeder clock, g: grams}] oldest first
+      live: null,                     // {t, g} from the newest status
+      nowFeeder: null,                // ms: the feeder's clock from the newest status.time
       range: 24,                      // hours shown: 1 | 6 | 24
-      fullScale: 5000,                // grams at 100 %, derived from status (levelPct vs hopperGrams)
+      fullScale: 5000,                // grams at 100 %, derived from status (hopperGrams / levelPct)
       hover: null,                    // index into the visible points, or null
       state: "loading",               // loading | ok | demo | unavailable
       mode: null,                     // the feeder component's mode, from the status event
+      wasDispensing: false,
       w: 600, h: 200, pad: { l: 46, r: 12, t: 10, b: 24 },
       REFRESH_MS: 60000,
 
       init: function () {
         var self = this;
+        var m = /range=(1|6|24)\b/.exec(location.hash || ""); if (m) this.range = +m[1];
         this.$nextTick(function () { self.measure(); });
         if (window.ResizeObserver) new ResizeObserver(function () { self.measure(); }).observe(this.$refs.plot);
         else window.addEventListener("resize", function () { self.measure(); });
-        this.fetch(); setInterval(function () { self.fetch(); }, this.REFRESH_MS);
+        this.load(); setInterval(function () { self.load(); }, this.REFRESH_MS);
       },
       measure: function () { var w = this.$refs.plot ? this.$refs.plot.clientWidth : 0; if (w > 0) this.w = w; },
+      get plotW() { return Math.max(1, this.w - this.pad.l - this.pad.r); },
+      get plotH() { return this.h - this.pad.t - this.pad.b; },
 
-      fetch: function () {
+      load: function () {                                       // GET /api/history
         var self = this;
         if (this.mode === "demo") return;
-        fetch("/api/history", { credentials: "same-origin" })
+        window.fetch("/api/history", { credentials: "same-origin" })
           .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
           .then(function (h) {
-            self.samples = (h.samples || []).map(function (s) { var t = Date.parse(s.t); return isNaN(t) ? null : { t: t, g: +s.g }; })
-                                           .filter(function (p) { return p && !isNaN(p.g); });
-            self.live = null; self.state = "ok";
+            self.samples = (h.samples || []).map(function (x) { var t = Date.parse(x.t); return isNaN(t) ? null : { t: t, g: +x.g }; })
+                                           .filter(function (q) { return q && !isNaN(q.g); });
+            self.state = "ok";
           })
           .catch(function () { if (self.mode === "demo") self.synthesize(); else if (self.mode) self.state = "unavailable"; });
       },
       onStatus: function (d) {                                  // from the feeder component after every poll
-        var s = d.status || {}; this.mode = d.mode;
-        if (s.hopperGrams != null) this.live = { t: Date.now(), g: +s.hopperGrams };
-        if (s.levelPct > 1 && s.levelPct <= 100 && s.hopperGrams > 0) this.fullScale = Math.round(s.hopperGrams / s.levelPct * 100);
+        var st = d.status || {}; this.mode = d.mode;
+        var t = Date.parse(st.time);
+        if (!isNaN(t)) {
+          this.nowFeeder = t;
+          if (st.hopperGrams != null) this.live = { t: t, g: +st.hopperGrams };
+        }
+        if (st.levelPct > 0.5 && st.hopperGrams > 0) this.fullScale = st.hopperGrams / (st.levelPct / 100);
+        if (this.wasDispensing && !st.dispensing) this.load();  // cycle just ended: pick up the bracketing samples now
+        this.wasDispensing = !!st.dispensing;
         if (d.mode === "demo" && this.state !== "demo") this.synthesize();
       },
       synthesize: function () {                                 // demo mode: a plausible day with three feedings
-        var now = Date.now(), pts = [], g = 3600 + 3 * 12.2, feeds = ["08:00", "13:00", "18:00"];
-        for (var i = 1440; i >= 0; i--) {
+        var now = this.nowFeeder || Date.parse(new Date().toISOString()), pts = [], g = 3600 + 3 * 12.2, feeds = ["08:00", "13:00", "18:00"];
+        for (var i = 1440; i >= 1; i--) {
           var t = now - i * 60000, d = new Date(t);
           var hm = ("0" + d.getHours()).slice(-2) + ":" + ("0" + d.getMinutes()).slice(-2);
           if (feeds.indexOf(hm) >= 0) g -= 12.2;
           pts.push({ t: t, g: g + (Math.random() - 0.5) * 0.4 });
         }
-        this.samples = pts; this.live = null; this.state = "demo";
+        this.samples = pts; this.state = "demo";
       },
 
-      // everything the SVG needs, computed once per render
+      // everything the SVG needs, computed once per render from the feeder's clock
       get frame() {
-        var self = this, now = Date.now(), x0 = now - this.range * 3600000, x1 = now;
-        var pts = this.samples.filter(function (p) { return p.t >= x0; });
-        if (this.live && (!pts.length || this.live.t > pts[pts.length - 1].t)) pts = pts.concat([this.live]);
-        var gs = pts.map(function (p) { return p.g; });
+        var empty = { pts: [], line: "", gridPath: "", yTicks: [], xTicks: [], band: null, hover: null, lastG: "", note: "", message: "" };
+        var x1 = this.nowFeeder != null ? this.nowFeeder : (this.samples.length ? this.samples[this.samples.length - 1].t : null);
+        if (x1 == null) { empty.message = this.state === "loading" ? "loading history…" : ""; return empty; }
+        var x0 = x1 - this.range * 3600000;
+        var pts = this.samples.filter(function (q) { return q.t >= x0 && q.t <= x1; });
+        if (this.live && this.live.t >= x0 && this.live.t <= x1 && (!pts.length || this.live.t > pts[pts.length - 1].t)) pts = pts.concat([this.live]);
+        var gs = pts.map(function (q) { return q.g; });
         var lo = gs.length ? Math.min.apply(null, gs) : 0, hi = gs.length ? Math.max.apply(null, gs) : this.fullScale;
         if (hi - lo < 40) { var mid = (hi + lo) / 2; lo = mid - 20; hi = mid + 20; }
-        var padG = (hi - lo) * 0.12; lo = Math.max(0, lo - padG); hi += padG;
-        var W = this.w - this.pad.l - this.pad.r, H = this.h - this.pad.t - this.pad.b, base = this.pad.t + H;
-        var X = function (t) { return self.pad.l + (t - x0) / (x1 - x0) * W; };
-        var Y = function (g) { return self.pad.t + (1 - (g - lo) / (hi - lo)) * H; };
-        var xy = pts.map(function (p) { return X(p.t).toFixed(1) + "," + Y(p.g).toFixed(1); });
+        var padG = (hi - lo) * 0.05; lo = Math.max(0, lo - padG); hi += padG;
+        var W = this.plotW, H = this.plotH, L = this.pad.l, T = this.pad.t, base = T + H;
+        var X = function (t) { return L + (t - x0) / (x1 - x0) * W; };
+        var Y = function (g) { return T + (1 - (g - lo) / (hi - lo)) * H; };
 
         // y ticks: a "nice" step giving 2 to 4 ticks
         var span = hi - lo, mag = Math.pow(10, Math.floor(Math.log10(span / 3)));
-        var step = [1, 2, 5, 10].map(function (m) { return m * mag; }).filter(function (s) { return span / s <= 3.5; })[0] || mag * 10;
+        var step = [1, 2, 5, 10].map(function (m) { return m * mag; }).filter(function (q) { return span / q <= 3.5; })[0] || mag * 10;
         var yTicks = [], grid = "";
         for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-6; v += step) {
           var y = Y(v); yTicks.push({ v: v, y: y, label: Math.round(v).toLocaleString() });
-          grid += "M" + this.pad.l + "," + y.toFixed(1) + "H" + (this.w - this.pad.r);
+          grid += "M" + L + "," + y.toFixed(1) + "H" + (L + W);
         }
-        // x ticks on local clock boundaries: 15 min for 1 h, hourly for 6 h, every 4 h for 24 h
+        // x ticks on local clock boundaries inside the domain: 15 min for 1 h, hourly for 6 h, every 4 h for 24 h
         var stepMin = this.range === 1 ? 15 : this.range === 6 ? 60 : 240, s0 = new Date(x0);
-        s0.setSeconds(0, 0); s0.setMinutes(Math.ceil(s0.getMinutes() / Math.min(stepMin, 60)) * Math.min(stepMin, 60));
-        if (stepMin >= 60) { s0.setMinutes(0); s0.setHours(Math.ceil(s0.getHours() / (stepMin / 60)) * (stepMin / 60)); }
+        s0.setSeconds(0, 0);
+        if (stepMin < 60) s0.setMinutes(Math.ceil(s0.getMinutes() / stepMin) * stepMin);
+        else { s0.setMinutes(0); s0.setHours(Math.ceil(s0.getHours() / (stepMin / 60)) * (stepMin / 60)); }
+        if (s0.getTime() < x0) s0.setTime(s0.getTime() + stepMin * 60000);
         var xTicks = [], opt = this.range === 1 ? { hour: "numeric", minute: "2-digit" } : { hour: "numeric" };
-        for (var t = s0.getTime(); t <= x1; t += stepMin * 60000) xTicks.push({ t: t, x: X(t), label: new Date(t).toLocaleTimeString([], opt) });
-
+        for (var t = s0.getTime(); t <= x1; t += stepMin * 60000) {
+          var x = X(t), anchor = x > L + W - 16 ? "end" : x < L + 16 ? "start" : "middle";
+          xTicks.push({ t: t, x: x, anchor: anchor, label: new Date(t).toLocaleTimeString([], opt) });
+        }
+        // the "low" band: everything under 15 % of a full hopper, clipped to the plot
         var lowG = this.fullScale * 0.15, band = null;
         if (lowG > lo) { var top = Y(Math.min(lowG, hi)); band = { y: top, h: Math.max(0, base - top) }; }
         var hv = null;
         if (this.hover != null && pts[this.hover]) {
-          var p = pts[this.hover];
-          hv = { x: X(p.t), y: Y(p.g), label: new Date(p.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + Math.round(p.g).toLocaleString() + " g" };
+          var hp = pts[this.hover];
+          hv = { x: X(hp.t), y: Y(hp.g), label: new Date(hp.t).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }) + " · " + Math.round(hp.g).toLocaleString() + " g" };
         }
         var note = this.state === "demo" ? "Demo data: a made-up day with three feedings."
-                 : this.state === "ok" ? this.samples.length.toLocaleString() + " samples from the feeder, one a minute, plus the live reading. Shaded: below 15 % of a full hopper."
+                 : this.state === "ok" ? this.samples.length.toLocaleString() + " samples from the feeder, one a minute, plus the live reading. Shaded when the hopper is below 15 %."
                  : "";
-        var message = this.state === "loading" ? "loading history…" : this.state === "unavailable" ? "this feeder does not serve /api/history" : "";
+        var message = this.state === "loading" && !pts.length ? "loading history…" : this.state === "unavailable" ? "this feeder does not serve /api/history" : "";
         return {
           pts: pts, X: X,
-          line: xy.join(" "),
-          area: xy.length > 1 ? "M" + X(pts[0].t).toFixed(1) + "," + base.toFixed(1) + " L" + xy.join(" L") + " L" + X(pts[pts.length - 1].t).toFixed(1) + "," + base.toFixed(1) + " Z" : "",
-          gridPath: grid, yTicks: yTicks, xTicks: xTicks, band: band, hover: hv, note: note, message: message
+          line: pts.map(function (q) { return X(q.t).toFixed(1) + "," + Y(q.g).toFixed(1); }).join(" "),
+          gridPath: grid, yTicks: yTicks, xTicks: xTicks, band: band, hover: hv,
+          lastG: pts.length ? pts[pts.length - 1].g.toFixed(1) : "",
+          note: note, message: message
         };
       },
-      onMove: function (ev) {                                   // nearest sample to the pointer, by x
+      onMove: function (ev) {                                   // nearest visible sample to the pointer, by x
         var f = this.frame; if (!f.pts.length) return;
-        var rect = this.$refs.svg.getBoundingClientRect(), x = ev.clientX - rect.left, best = 0, bd = Infinity;
+        var rect = this.$refs.svg.getBoundingClientRect(), x = (ev.clientX - rect.left) * (this.w / rect.width), best = 0, bd = Infinity;
         for (var i = 0; i < f.pts.length; i++) { var dx = Math.abs(f.X(f.pts[i].t) - x); if (dx < bd) { bd = dx; best = i; } }
         this.hover = best;
       }
@@ -541,8 +568,9 @@ document.addEventListener("alpine:init", function () {
 
       // ---------- actions ----------
       dispense: function () {
+        var self = this;
         if (this.mode === "demo") { this.demo.dispense(); this.status = this.demo.tick(); return; }
-        this.post("/api/dispense", "Feed cycle started");
+        this.post("/api/dispense", "Feed cycle started").then(function () { self.$dispatch("history-refresh"); });
       },
       openTare: function () {
         if (this.mode === "demo") { this.toast("Tare (demo)"); return; }
