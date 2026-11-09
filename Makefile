@@ -59,6 +59,7 @@ arch:
 
 bom:
 	$(PY) docs/bom/generate_bom.py
+	@command -v qlmanage >/dev/null && qlmanage -t -s 1200 -o docs/images docs/bom/output/AFD_Bill_of_Materials.pdf >/dev/null 2>&1 && mv -f docs/images/AFD_Bill_of_Materials.pdf.png docs/images/bom_page1.png || true
 
 docs: arch bom drawing
 
