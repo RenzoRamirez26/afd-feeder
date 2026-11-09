@@ -72,14 +72,14 @@ def format_lines(status, source, ts, dispense_ts=None):
 
 def dispense_timestamp(iso, now):
     """Unix seconds for a lastDispense value. Falls back to `now` when the value is
-    unparseable or more than an hour from wall time: the simulator's clock can run
-    hundreds of times faster than real time, and a point far in the future would
-    never show on the dashboard."""
+    unparseable, in the future, or more than an hour old: the simulator's clock can
+    run hundreds of times faster than real time, and a point in the future or far in
+    the past would not show on a live dashboard."""
     try:
         ts = datetime.fromisoformat(str(iso)).timestamp()
     except (TypeError, ValueError):
         return int(now)
-    return int(ts) if abs(ts - now) < 3600 else int(now)
+    return int(ts) if now - 3600 < ts <= now + 5 else int(now)
 
 
 # -------------------------------------------------------------------- I/O --

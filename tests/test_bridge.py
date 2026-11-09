@@ -57,7 +57,9 @@ def test_dispense_timestamp_falls_back_when_far_from_wall_time():
     now = 1_700_000_000
     near = datetime.fromtimestamp(now - 60).isoformat()
     assert bridge.dispense_timestamp(near, now) == now - 60
-    far = datetime.fromtimestamp(now + 86_400).isoformat()               # sim clock running fast
-    assert bridge.dispense_timestamp(far, now) == now
+    future = datetime.fromtimestamp(now + 300).isoformat()                # sim clock running fast
+    assert bridge.dispense_timestamp(future, now) == now
+    stale = datetime.fromtimestamp(now - 7_200).isoformat()               # older than the window
+    assert bridge.dispense_timestamp(stale, now) == now
     assert bridge.dispense_timestamp(None, now) == now
     assert bridge.dispense_timestamp("not a date", now) == now
