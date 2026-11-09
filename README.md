@@ -63,13 +63,12 @@ More: the [mechanical elevation and feeder-to-phone sketch](docs/diagrams/tank_f
 
 | Status | Feature | Notes |
 |:-:|---|---|
-| 🎉 | **Phone dashboard** | Single HTML file on Alpine.js (inlined). Food level gauge, status, schedule editor, Dispense now, accessible tare confirmation, toast notifications. Falls back to demo data when no feeder answers. |
+| 🎉 | **Phone dashboard** | Alpine.js, single file, themes (Auto / Light / Dark / Aquarium), 24 h history. Food level gauge, status, schedule editor, Dispense now, accessible tare confirmation, toast notifications. Falls back to demo data when no feeder answers. |
 | 🎉 | **Simulated feeder** | `software/sim/sim_server.py`, Python standard library only. Same JSON API as the ESP32; can inject a jam or refill the hopper. |
 | 🎉 | **ESP32 firmware** | Non-blocking dispense state machine, jam detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
 | 🎉 | **Hardware abstraction layer** | One `#define` flips the firmware between simulated and real hardware. CI compiles both. |
 | 🎉 | **API contract test** | `tests/test_api_contract.py` runs the simulator and checks every endpoint on each push. |
 | 🎉 | **24 h hopper history on the dashboard, served by the feeder** | `GET /api/history`: 1440 one-minute samples kept on the ESP32 (~17 KB RAM) or the simulator, drawn as an SVG chart with 1 h / 6 h / 24 h ranges, a low-level band and a crosshair. Survives page reloads. |
-| 🎉 | **Dashboard themes** | Auto / Light / Dark / Aquarium selector on the main page and the Pico.css variant, remembered per browser. Plain-JS and Grafana-style variants in `software/dashboard/variants/`. |
 | 🔧 | **Telemetry: Grafana + InfluxDB stack and bridge (laptop/Pi, not the ESP32)** | `software/telemetry/`: Docker stack plus `bridge.py`, which polls `/api/status` into InfluxDB for a provisioned Grafana dashboard. History and alerts only; control stays on the phone dashboard. |
 | 🎉 | **Mathematical model** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
 | 🎉 | **Parametric CAD** | CadQuery scripts export STEP/STL for the disc, valve plate and funnel, plus an orthographic drawing. |
@@ -131,7 +130,7 @@ touches it. Change dashboard, simulator and firmware together, in one commit.
 ## Repository layout
 
 ```
-software/      firmware (ESP32), dashboard (HTML + variants), simulated feeder,   -> software/README.md
+software/      firmware (ESP32), dashboard (HTML), simulated feeder,              -> software/README.md
                telemetry (Grafana + InfluxDB stack and bridge, off-board)       -> software/telemetry/README.md
 cad/           parametric CAD scripts (CadQuery) and their STEP/STL exports     -> cad/README.md
 hardware/      schematic and PCB (KiCad), when they exist

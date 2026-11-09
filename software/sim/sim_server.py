@@ -6,7 +6,7 @@ and answers the same HTTP API, with simulated hardware behind it.
 Run:    python sim_server.py                 # http://localhost:8080, no password
         python sim_server.py --password fish # ask for a password (any username)
         python sim_server.py --port 9000 --speed 60   # 60x faster clock for demos
-        python sim_server.py --dashboard ../dashboard/variants/grafana.html   # serve a variant at /
+        python sim_server.py --dashboard /path/to/scratch.html   # serve another HTML file at /
 
 Then open http://localhost:8080 on this computer, or http://<this computer's
 address>:8080 from a phone on the same Wi-Fi.
@@ -26,13 +26,11 @@ so the dashboard needs no changes when the real board replaces this script.
   POST /api/sim/refill        (sim only) fill the hopper
   POST /api/sim/empty         (sim only) pour the food out of the hopper
   POST /api/sim/jam           (sim only) make the next cycle jam
-  GET  /variants/<name>.html  (sim only) an alternative dashboard from dashboard/variants/
 """
 
 import argparse
 import base64
 import json
-import re
 import threading
 import time
 from collections import deque
@@ -42,8 +40,6 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 DASHBOARD = HERE.parent / "dashboard" / "index.html"
-VARIANTS = HERE.parent / "dashboard" / "variants"
-VARIANT_PATH = re.compile(r"/variants/([A-Za-z0-9_-]+)\.html")   # no slashes or dots: no path traversal
 
 # ---------------------------------------------------------------- physics --
 # Same numbers as the mathematical model report (AFD-00x). Change here, and
@@ -333,13 +329,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._deny()
         if self.path in ("/", "/index.html"):
             self._html(self.dashboard.read_bytes())
-        elif self.path.startswith("/variants/"):
-            m = VARIANT_PATH.fullmatch(self.path)
-            f = VARIANTS / (m.group(1) + ".html") if m else None
-            if f is not None and f.is_file():
-                self._html(f.read_bytes())
-            else:
-                self._json(404, {"error": "not found"})
         elif self.path == "/api/status":
             self._json(200, self.feeder.status())
         elif self.path == "/api/schedule":
@@ -384,7 +373,7 @@ def main():
     ap.add_argument("--password", default=None, help="require this password (any username)")
     ap.add_argument("--speed", type=float, default=1.0, help="feeder clock speed multiplier, e.g. 60")
     ap.add_argument("--dashboard", default=None, metavar="HTML",
-                    help="HTML file to serve at / instead of dashboard/index.html, e.g. a file from dashboard/variants/")
+                    help="HTML file to serve at / instead of dashboard/index.html, e.g. a scratch copy while editing")
     args = ap.parse_args()
 
     dashboard = Path(args.dashboard).resolve() if args.dashboard else DASHBOARD
@@ -396,7 +385,7 @@ def main():
     srv = ThreadingHTTPServer(("0.0.0.0", args.port), Handler)
     print(f"Simulated feeder on http://localhost:{args.port}  "
           f"(password {'ON' if args.password else 'off'}, clock x{args.speed:g}). Ctrl-C to stop.")
-    print(f"Serving {dashboard.name} at /; variants at /variants/<name>.html")
+    print(f"Serving {dashboard.name} at /")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

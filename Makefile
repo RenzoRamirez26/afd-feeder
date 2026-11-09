@@ -2,15 +2,11 @@
 .PHONY: help sim sim-locked embed test lint telemetry-up telemetry-down bridge cad drawing arch bom docs clean
 
 PY ?= python3
-# DASH=variants/grafana.html (relative to software/dashboard) picks a dashboard variant for sim/embed
-DASH ?=
-DASH_ARG = $(if $(strip $(DASH)),software/dashboard/$(strip $(DASH)))
 
 help:
 	@echo "  make sim        run the simulated feeder + dashboard at http://localhost:8080"
 	@echo "  make sim-locked same, with a password (PASSWORD=...)"
-	@echo "                  add DASH=variants/grafana.html to serve a dashboard variant at /"
-	@echo "  make embed      regenerate firmware/dashboard_html.h from dashboard/index.html (or DASH=...)"
+	@echo "  make embed      regenerate firmware/dashboard_html.h from dashboard/index.html"
 	@echo "  make test       API contract test against the simulator (pytest)"
 	@echo "  make lint       ruff check on the Python"
 	@echo "  make telemetry-up   InfluxDB + Grafana in Docker: http://localhost:3000 (admin/admin)"
@@ -24,14 +20,14 @@ help:
 	@echo "  make clean      remove generated scratch output"
 
 sim:
-	$(PY) software/sim/sim_server.py $(if $(DASH_ARG),--dashboard $(DASH_ARG))
+	$(PY) software/sim/sim_server.py
 
 PASSWORD ?= fish
 sim-locked:
-	$(PY) software/sim/sim_server.py --password $(PASSWORD) $(if $(DASH_ARG),--dashboard $(DASH_ARG))
+	$(PY) software/sim/sim_server.py --password $(PASSWORD)
 
 embed:
-	$(PY) software/tools/embed_dashboard.py $(DASH_ARG)
+	$(PY) software/tools/embed_dashboard.py
 
 test:
 	$(PY) -m pytest -q tests

@@ -17,8 +17,6 @@ import pytest
 ROOT = Path(__file__).resolve().parent.parent
 SIM = ROOT / "software" / "sim" / "sim_server.py"
 DASHBOARDS = ROOT / "software" / "dashboard"
-VARIANTS = ["grafana", "pico", "vanilla"]
-THEMED_PAGES = ["index.html", "variants/pico.html"]
 API_PATHS = ["/api/status", "/api/dispense", "/api/schedule", "/api/tare",
              "/api/sim/refill", "/api/sim/empty", "/api/sim/jam"]
 
@@ -151,31 +149,15 @@ def test_dashboard_is_served_and_embedded_header_is_current(sim):
     with urllib.request.urlopen(sim + "/", timeout=5) as r:
         page = r.read().decode()
     assert page.lstrip().startswith("<!doctype html>")
-    # the firmware may embed index.html or any variant, but it must be byte-for-byte current
-    candidates = [DASHBOARDS / "index.html", *sorted((DASHBOARDS / "variants").glob("*.html"))]
+    html = (DASHBOARDS / "index.html").read_text(encoding="utf-8")
     header = (ROOT / "software/firmware/afd_firmware/dashboard_html.h").read_text(encoding="utf-8")
-    assert any(f.read_text(encoding="utf-8") in header for f in candidates), \
-        "run `make embed`: dashboard_html.h matches no dashboard file"
+    assert html in header, "run `make embed`: dashboard_html.h is out of date"
 
 
-@pytest.mark.parametrize("name", VARIANTS)
-def test_dashboard_variant_is_served_and_speaks_the_same_api(sim, name):
-    with urllib.request.urlopen(f"{sim}/variants/{name}.html", timeout=5) as r:
-        assert r.headers.get_content_type() == "text/html"
-        page = r.read().decode()
-    assert page.lstrip().startswith("<!doctype html>")
-    assert page == (DASHBOARDS / "variants" / f"{name}.html").read_text(encoding="utf-8")
-    for path in API_PATHS:
-        assert path in page, f"{name}.html does not use {path}"
-    for label in ("Tare empty hopper", "Refill (sim)", "Empty (sim)", "Inject jam (sim)", "Dispense now"):
-        assert label in page, f"{name}.html lacks the {label!r} control"
-
-
-@pytest.mark.parametrize("rel", THEMED_PAGES)
-def test_themed_pages_have_a_persisted_theme_selector(rel):
-    page = (DASHBOARDS / rel).read_text(encoding="utf-8")
+def test_dashboard_has_a_persisted_theme_selector():
+    page = (DASHBOARDS / "index.html").read_text(encoding="utf-8")
     for needle in ('id="theme"', "data-theme", "data-accent", "afd.theme", "Aquarium"):
-        assert needle in page, f"{rel} lacks {needle!r}"
+        assert needle in page, f"index.html lacks {needle!r}"
 
 
 def test_index_is_structured_alpine_with_an_accessible_tare_dialog():
@@ -187,9 +169,3 @@ def test_index_is_structured_alpine_with_an_accessible_tare_dialog():
     assert "confirm(" not in page, "tare must use the modal, not a browser confirm()"
     for p in API_PATHS:
         assert p in page
-
-
-def test_unknown_or_traversing_variant_paths_are_rejected(sim):
-    assert call(sim, "/variants/nope.html")[0] == 404
-    assert call(sim, "/variants/../index.html")[0] == 404
-    assert call(sim, "/variants/grafana.html/../../sim/sim_server.py")[0] == 404

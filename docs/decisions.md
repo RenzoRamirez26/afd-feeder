@@ -4,6 +4,7 @@ One line per decision, newest first. Record what was decided, why, and what evid
 
 | Date | Decision | Why / evidence |
 |---|---|---|
+| 2026-11-09 | Dashboard variants removed from the tree; the Alpine page is the only dashboard. Alternatives remain in git history | One page to embed, test and document; the comparison had served its purpose |
 | 2026-11-09 | Dashboard: the Alpine.js page is production (reactive, single file, ~70 KB plus the chart). Vanilla, Pico and Grafana-style pages are kept as variants. History is served from the feeder (`GET /api/history`, 1440 one-minute samples, ~17 KB RAM) rather than kept in the browser, so the chart survives reloads. Grafana/InfluxDB remains the off-board option for weeks of history and alerts | Reactive bindings removed the hand-written render(); a feeder-side ring buffer costs little RAM and makes the chart the same on every phone that opens the page |
 | 2026-11-09 | Telemetry via Grafana/InfluxDB off-board; control stays on the ESP32 dashboard | History and alerting need storage and a query engine the ESP32 cannot host. `software/telemetry/bridge.py` polls the existing `/api/status` from a laptop or Pi, so the firmware and the API contract are unchanged |
 | 2026-11-09 | Firmware targets ESP32 Arduino core 3.x (what CI installs) and also builds on 2.x via `ESP_ARDUINO_VERSION_MAJOR` guards | Core 3.x dropped the channel-based LEDC API (`ledcSetup` / `ledcAttachPin`); the real-hardware CI build failed to compile |

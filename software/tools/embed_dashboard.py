@@ -4,7 +4,7 @@ Turn dashboard/index.html into firmware/afd_firmware/dashboard_html.h so the
 ESP32 can serve the page from flash. Run this after every dashboard edit:
 
     python tools/embed_dashboard.py
-    python tools/embed_dashboard.py dashboard/variants/grafana.html   # embed a variant instead
+    python tools/embed_dashboard.py /path/to/other.html   # embed a different file instead
 """
 import sys
 from pathlib import Path

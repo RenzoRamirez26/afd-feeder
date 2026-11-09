@@ -6,8 +6,7 @@ this stack only records what it reports, so you can look back over days or weeks
 (hopper weight trend, feedings per day, battery curve, faults) and set alerts in
 Grafana if you want them.
 
-This is the real [Grafana](https://grafana.com), not the Grafana-styled HTML
-variant in `../dashboard/variants/grafana.html`.
+This is the real [Grafana](https://grafana.com), not a look-alike page.
 
 ## Data path
 

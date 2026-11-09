@@ -7,7 +7,6 @@ and the firmware itself can run on a bare ESP32 with simulated sensors and motor
 ```
 afd_software/
   dashboard/index.html          the web dashboard (one file, Alpine.js inlined, no build step)
-  dashboard/variants/           alternative looks for the same API: vanilla, grafana, pico
   sim/sim_server.py             simulated feeder: serves the dashboard + the API
   firmware/afd_firmware/        ESP32 sketch
      afd_firmware.ino           Wi-Fi, web server, scheduler, dispense state machine
@@ -100,37 +99,10 @@ Edit `dashboard/index.html`, refresh the browser (the simulator serves the file
 live). When you are happy, run `python tools/embed_dashboard.py` and reflash so
 the ESP32 carries the new page.
 
-## Dashboard variants
-
-`dashboard/index.html` is the default: an Alpine.js page (Alpine 3.14.1 inlined, MIT)
-whose state is bound declaratively. Its component, toast stack and theme store are
-registered on `alpine:init`; the tare confirmation is an accessible modal. Three
-alternative takes live in `dashboard/variants/`. Each is one self-contained file that
-speaks the same API, so any of them can be embedded in the firmware instead. The
-variants predate `GET /api/history` and do not show the history chart.
-
-| File | Approach | Size | Notes |
-|---|---|---|---|
-| `variants/vanilla.html` | Plain JS, no library (the original default page) | ~18 KB | Hand-written render(); the smallest page; theme follows the system only |
-| `variants/grafana.html` | Vanilla JS, Grafana-style panel grid | ~26 KB | Stat tiles with thresholds, a battery gauge, and a 5-minute hopper-mass time series sampled by the browser |
-| `variants/pico.html` | Vanilla JS + Pico.css as the design layer | ~87 KB | Semantic HTML styled by the classless Pico v2.0.6 build (inlined, MIT); same JS as `index.html`; theme selector |
-
-While the simulator runs, every variant is also served at
-`http://localhost:8080/variants/<name>.html`, so they can be compared side by side.
-To serve one at `/`, or to embed it in the firmware instead of `index.html`:
-
-```
-make sim DASH=variants/grafana.html
-make embed DASH=variants/grafana.html      # then reflash
-```
-
-The default page and the Pico variant have a theme selector in the header: Auto
-(follows the system), Light, Dark, and Aquarium (a deep-sea accent on the dark theme).
-The choice is remembered per browser under the localStorage key `afd.theme`.
-
-The vendored libraries are inlined verbatim between comment markers at the top of
-`pico.html` and the bottom of `index.html`; to upgrade one, replace that block
-with the newer release.
+The page is an Alpine.js single file with a theme selector and the 24 h history
+chart. Earlier alternatives (plain JS, Pico.css, Grafana-style) were compared and
+dropped; see `docs/decisions.md` and the git history at `15a5972` and earlier if
+you need them.
 
 ## Security notes
 
