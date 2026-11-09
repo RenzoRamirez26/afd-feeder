@@ -107,8 +107,8 @@ so any of them can be embedded in the firmware instead of the default.
 | File | Approach | Size | Notes |
 |---|---|---|---|
 | `variants/grafana.html` | Vanilla JS, Grafana-style panel grid | ~26 KB | Stat tiles with thresholds, a battery gauge, and a 5-minute hopper-mass time series sampled by the browser |
-| `variants/pico.html` | Vanilla JS + Pico.css as the design layer | ~86 KB | Semantic HTML styled by the classless Pico v2.0.6 build (inlined, MIT); same JS as `index.html` |
-| `variants/alpine.html` | Alpine.js, declarative bindings | ~63 KB | Same look as `index.html`; state bound with `x-text` / `:class` / `x-for`; Alpine 3.14.1 inlined (MIT) |
+| `variants/pico.html` | Vanilla JS + Pico.css as the design layer | ~87 KB | Semantic HTML styled by the classless Pico v2.0.6 build (inlined, MIT); same JS as `index.html`; theme selector |
+| `variants/alpine.html` | Alpine.js, declarative bindings | ~64 KB | Same look as `index.html`; state bound with `x-text` / `:class` / `x-for`; Alpine 3.14.1 inlined (MIT); theme selector |
 
 While the simulator runs, every variant is also served at
 `http://localhost:8080/variants/<name>.html`, so they can be compared side by side.
@@ -118,6 +118,10 @@ To serve one at `/`, or to embed it in the firmware instead of `index.html`:
 make sim DASH=variants/grafana.html
 make embed DASH=variants/grafana.html      # then reflash
 ```
+
+The Pico and Alpine variants have a theme selector in the header: Auto (follows the
+system), Light, Dark, and Aquarium (a deep-sea accent on the dark theme). The choice
+is remembered per browser under the localStorage key `afd.theme`.
 
 The vendored libraries are inlined verbatim between comment markers at the top of
 `pico.html` and the bottom of `alpine.html`; to upgrade one, replace that block

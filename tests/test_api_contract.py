@@ -149,6 +149,13 @@ def test_dashboard_variant_is_served_and_speaks_the_same_api(sim, name):
         assert label in page, f"{name}.html lacks the {label!r} control"
 
 
+@pytest.mark.parametrize("name", ["pico", "alpine"])
+def test_themed_variants_have_a_persisted_theme_selector(name):
+    page = (DASHBOARDS / "variants" / f"{name}.html").read_text(encoding="utf-8")
+    for needle in ('id="theme"', "data-theme", "data-accent", "afd.theme", "Aquarium"):
+        assert needle in page, f"{name}.html lacks {needle!r}"
+
+
 def test_unknown_or_traversing_variant_paths_are_rejected(sim):
     assert call(sim, "/variants/nope.html")[0] == 404
     assert call(sim, "/variants/../index.html")[0] == 404

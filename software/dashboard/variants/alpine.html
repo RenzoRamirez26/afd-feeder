@@ -19,13 +19,25 @@
     --font-display: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
   }
+  /* Theme: Auto follows the system unless data-theme forces light/dark; Aquarium adds a deep-sea accent. */
   @media (prefers-color-scheme: dark) {
-    :root {
+    :root:not([data-theme="light"]) {
       --bg: #0f1720; --surface: #16212c; --fg: #e5edf1; --muted: #8fa3ad; --line: #2b3944;
       --accent: #6fb2d1; --accent-fg: #0f1720; --good: #5fbb84; --warn: #e0a94a; --bad: #e08468;
       color-scheme: dark;
     }
   }
+  :root[data-theme="dark"] {
+      --bg: #0f1720; --surface: #16212c; --fg: #e5edf1; --muted: #8fa3ad; --line: #2b3944;
+      --accent: #6fb2d1; --accent-fg: #0f1720; --good: #5fbb84; --warn: #e0a94a; --bad: #e08468;
+      color-scheme: dark;
+  }
+  html[data-accent="aquarium"] {
+      --bg: #06283a; --surface: #0b3a4f; --fg: #dfeef0; --muted: #9fc4c9; --line: #1b5468;
+      --accent: #4fd1c5; --accent-fg: #06283a; --good: #5fbb84; --warn: #e0a94a; --bad: #e08468;
+      color-scheme: dark;
+  }
+  .theme { font: 0.72rem var(--font-mono); padding: 4px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
   [x-cloak] { display: none !important; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 14px var(--font-display); }
@@ -84,6 +96,22 @@
     padding: 10px 16px; border-radius: 8px; font-size: 0.85rem; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; z-index: 10; }
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
 </style>
+<script>
+  // Theme: auto | light | dark | aquarium, remembered per browser in localStorage ("afd.theme").
+  // Runs before first paint so the saved theme never flashes. Auto follows prefers-color-scheme.
+  (function () {
+    var KEY = "afd.theme", html = document.documentElement;
+    function apply(t) {
+      if (t === "aquarium") { html.setAttribute("data-theme", "dark"); html.setAttribute("data-accent", "aquarium"); return; }
+      html.removeAttribute("data-accent");
+      if (t === "light" || t === "dark") html.setAttribute("data-theme", t); else html.removeAttribute("data-theme");
+    }
+    function load() { try { return localStorage.getItem(KEY) || "auto"; } catch (e) { return "auto"; } }
+    function save(t) { try { localStorage.setItem(KEY, t); } catch (e) { /* private mode or storage blocked */ } }
+    apply(load());
+    window.afdTheme = { apply: apply, load: load, save: save };
+  })();
+</script>
 </head>
 <body>
 <div class="app" x-data="feeder" x-cloak>
@@ -92,6 +120,7 @@
     <div class="pills">
       <span class="pill" x-show="isSim"><span class="dot" style="background:var(--warn)"></span>simulated hardware</span>
       <span class="pill" :class="pill.cls"><span class="dot"></span><span x-text="pill.text"></span></span>
+      <select class="theme" id="theme" x-model="theme" aria-label="Theme"><option value="auto">Auto</option><option value="light">Light</option><option value="dark">Dark</option><option value="aquarium">Aquarium</option></select>
     </div>
   </div>
   <div class="banner" :class="{ show: s && s.lastError }" x-text="s && s.lastError ? 'Fault: ' + s.lastError : ''"></div>
@@ -167,10 +196,16 @@ document.addEventListener("alpine:init", function () {
       s: null,                        // last /api/status payload
       demo: null,                     // local stand-in when no server answers
       newTime: "12:00",
+      theme: "auto",                  // auto | light | dark | aquarium, persisted as "afd.theme"
       toastMsg: "",
       footNote: "Talks to the feeder at /api/status, /api/dispense and /api/schedule.",
 
-      init: function () { var self = this; this.poll(); setInterval(function () { self.poll(); }, this.POLL_MS); },
+      init: function () {
+        var self = this;
+        this.theme = window.afdTheme.load();
+        this.$watch("theme", function (t) { window.afdTheme.save(t); window.afdTheme.apply(t); });
+        this.poll(); setInterval(function () { self.poll(); }, this.POLL_MS);
+      },
 
       // ---------- derived state ----------
       get isSim() { return !!(this.s && this.s.sim); },
