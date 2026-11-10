@@ -2,6 +2,9 @@
 software/firmware/afd_firmware/secrets.h
 **/secrets.h
 
+# Demo QR code for a laptop address (make qr); the committed one is dashboard_qr.*
+docs/images/demo_qr.*
+
 # Build products and caches
 build/
 *.bin

@@ -7,7 +7,7 @@ help:
 	@echo "  make sim        run the simulated feeder + dashboard at http://localhost:8080"
 	@echo "  make sim-locked same, with a password (PASSWORD=...)"
 	@echo "  make embed      regenerate firmware/dashboard_html.h from dashboard/index.html"
-	@echo "  make qr         QR code for the dashboard URL, printed and saved to docs/images (make qr URL=http://afd.local)"
+	@echo "  make qr         QR code for the dashboard URL, printed and saved to docs/images/demo_qr.* (URL=... OUT=...)"
 	@echo "  make test       API contract test against the simulator (pytest)"
 	@echo "  make lint       ruff check on the Python"
 	@echo "  make telemetry-up   InfluxDB + Grafana in Docker: http://localhost:3000 (admin/admin)"
@@ -31,8 +31,9 @@ embed:
 	$(PY) software/tools/embed_dashboard.py
 
 URL ?=
+OUT ?=
 qr:
-	$(PY) software/tools/make_qr.py $(URL)
+	$(PY) software/tools/make_qr.py $(URL) $(if $(OUT),--out $(OUT))
 
 test:
 	$(PY) -m pytest -q tests

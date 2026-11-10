@@ -4,7 +4,10 @@ Make a QR code for the dashboard URL, so a phone can open the feeder by scanning
 
     python3 software/tools/make_qr.py                      # http://<this laptop's LAN IP>:8080 (the simulator)
     python3 software/tools/make_qr.py http://afd.local     # the real feeder's mDNS name
-    python3 software/tools/make_qr.py URL --out docs/images/dashboard_qr.svg --scale 8
+    python3 software/tools/make_qr.py URL --out path/to/file.svg --scale 8
+
+The default output, docs/images/demo_qr.*, is git-ignored. The committed code for the
+real feeder is regenerated only with an explicit --out docs/images/dashboard_qr.svg.
 
 Writes an SVG with the URL as a caption under the code, a plain PNG beside it, and a
 .txt sidecar holding the URL (the PNG writer has no text rendering without Pillow).
@@ -20,7 +23,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_OUT = ROOT / "docs" / "images" / "dashboard_qr.svg"
+DEFAULT_OUT = ROOT / "docs" / "images" / "demo_qr.svg"   # git-ignored; the committed afd.local code is dashboard_qr.svg
 SIM_PORT = 8080
 
 

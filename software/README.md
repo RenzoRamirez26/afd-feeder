@@ -17,7 +17,7 @@ afd_software/
      secrets.h.example          copy to secrets.h; holds Wi-Fi and dashboard password
      dashboard_html.h           generated from dashboard/index.html
   tools/embed_dashboard.py      regenerates dashboard_html.h
-  tools/make_qr.py              QR code for the dashboard URL (make qr)
+  tools/make_qr.py              QR code for the dashboard URL (make qr); default output is git-ignored
   telemetry/                    Grafana + InfluxDB in Docker and bridge.py (history, off-board) -> telemetry/README.md
 ```
 
@@ -102,13 +102,15 @@ Times are ISO 8601 in the feeder's local time zone (`TZ_INFO` in `config.h`).
 ## QR code for the dashboard
 
 ```
-make qr                        # http://<this laptop's LAN IP>:8080, for a simulator demo
-make qr URL=http://afd.local   # the real feeder (this is the one committed in docs/images)
+make qr                        # http://<this laptop's LAN IP>:8080 -> docs/images/demo_qr.* (git-ignored)
+make qr URL=http://afd.local OUT=docs/images/dashboard_qr.svg   # regenerate the committed feeder code
 python3 tools/make_qr.py URL --out path/to/file.svg --scale 8
 ```
 
 `tools/make_qr.py` prints the code to the terminal (scan it straight off the screen) and
 writes an SVG with the URL as a caption, a plain PNG beside it, and a `.txt` with the URL.
+The default output `docs/images/demo_qr.*` is git-ignored, so a demo code never replaces
+the committed `dashboard_qr.*` for http://afd.local; pass `OUT=` to overwrite that on purpose.
 It needs `segno` (pure Python, `pip install segno`). The laptop address comes from the
 socket the OS would use to reach the internet; nothing is sent.
 
