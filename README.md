@@ -214,5 +214,5 @@ Record the versions you build with here so a later rebuild matches.
 Not yet chosen. MIT for the code and CERN-OHL-P for the hardware are the usual pair for a project like this.
 
 <div align="center">
-<sub>Built by <a href="https://github.com/RenzoRamirez26">Renzo Ramirez</a> · <a href="#-automated-food-dispenser">back to top ↑</a></sub>
+<sub>Built by Lorenzo Ramirez (<a href="https://github.com/RenzoRamirez26">RenzoRamirez26</a>) and Ramon Reyes · Delaware State University senior design, Fall 2026 · <a href="#-automated-food-dispenser">back to top ↑</a></sub>
 </div>

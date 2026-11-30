@@ -1,0 +1,25 @@
+cff-version: 1.2.0
+message: "If you use this project, please cite it as below."
+type: software
+title: "AFD — Automated Food Dispenser"
+authors:
+  - family-names: Ramirez
+    given-names: Lorenzo
+    affiliation: Delaware State University
+  - family-names: Reyes
+    given-names: Ramon
+    affiliation: Delaware State University
+repository-code: "https://github.com/RenzoRamirez26/afd-feeder"
+url: "https://github.com/RenzoRamirez26/afd-feeder"
+preferred-citation:
+  type: software
+  title: "AFD — Automated Food Dispenser"
+  authors:
+    - family-names: Ramirez
+      given-names: Lorenzo
+      affiliation: Delaware State University
+    - family-names: Reyes
+      given-names: Ramon
+      affiliation: Delaware State University
+  year: 2026
+  url: "https://github.com/RenzoRamirez26/afd-feeder"
