@@ -25,8 +25,14 @@ NAME = "afd_controller"
 ROOT_UUID = "a0b1c2d3-0000-4000-8000-000000000afd"
 
 
+_uuid_n = 0
+
+
 def U() -> str:
-    return str(uuid.uuid4())
+    """Deterministic UUID: the n-th call always returns the same value, so re-runs are byte-identical."""
+    global _uuid_n
+    _uuid_n += 1
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"afd_controller:{_uuid_n}"))
 
 
 # ----------------------------------------------------------------------------

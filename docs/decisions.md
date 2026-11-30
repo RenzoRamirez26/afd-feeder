@@ -22,7 +22,7 @@ One line per decision, newest first. Record what was decided, why, and what evid
 
 | Opened | Question | Will be settled by |
 |---|---|---|
-| 2026-10-05 | Valve motor: 28BYJ-48 or NEMA 17 | Pull test on a printed rotor loaded with feed |
+| 2026-10-05 | Valve motor: 28BYJ-48 or NEMA 17 | Pull test on a printed rotor loaded with feed. The carrier PCB (hardware/pcb) has a StepStick socket, so a 28BYJ-48 can still be used if converted to bipolar (cut the red-wire trace on its board); no ULN2003 footprint is provided. |
 | 2026-10-05 | Suspension: three lines vs one rope with anti-rotation | Spin test of the hanging mockup |
 | 2026-10-05 | Rotor port width (about 22°) and pocket fill fraction | Weighing 20 portions from a printed valve stack |
 | 2026-10-05 | Disc height above water and resulting speed cap | Dry throw test over a gridded sheet |
