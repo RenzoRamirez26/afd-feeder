@@ -20,6 +20,10 @@ from the doc's menu when a snapshot needs to go in this folder.
 - `diagrams/tank_feeder_diagrams.html` — the early mechanical elevation sketch and the feeder-to-phone overview. Open in a browser.
 - `charter/AFD_Charter_Gap_Analysis.xlsx` — what the charter template asks for versus what exists.
 
+## Sketches
+
+Notebook sketches from the brainstorming phase (first ideas, a dimensioned section, mechanism options) are in [`images/sketches/`](images/sketches/).
+
 ## References
 
 Course handouts and the SRAC fish nutrition paper the feeding-rate model draws on.
