@@ -9,6 +9,11 @@ and DS3231 breakouts and the buck module plug into sockets; the discrete parts
 Hall pull-up, bulk caps, screw terminals) are on the board. Everything is
 through-hole so it can be hand-soldered.
 
+Reference designators follow the BOM (AFD-001) and the architecture diagram (AFD-002):
+U1 ESP32, U2 DS3231, U4 buck, U5 HX711; the stepper driver is U6 (new). The BOM's
+"D1 motor driver" is Q1 here and "D2 stepper driver" is U6; U3 (charge/protect) lives in the
+battery pack, not on this board.
+
 Output is deliberately plain: embedded symbols and footprints (no external
 libraries needed), global labels instead of wires, parts placed and netted,
 ground pour on the back. Open it in KiCad 8, run DRC, then route (or let
@@ -63,9 +68,9 @@ PARTS = [
     # ref, value, kind, pins, description
     ("U1", "ESP32 DevKit V1 (30-pin)", "esp32", ESP32_PINS,
      "Controller. Plugs into two 1x15 female headers, 25.4 mm apart"),
-    ("U2", "TMC2208 StepStick (A4988 fallback)", "stepstick", STEPSTICK_PINS,
+    ("U6", "TMC2208 StepStick (A4988 fallback)", "stepstick", STEPSTICK_PINS,
      "NEMA 17 driver. TMC2208 runs from 4.75 V; A4988/DRV8825 need VMOT >= 8 V"),
-    ("U3", "DS3231 RTC module (ZS-042)", "hdr1x6",
+    ("U2", "DS3231 RTC module (ZS-042)", "hdr1x6",
      [("1", "32K", None), ("2", "SQW", None), ("3", "SCL", "SCL"), ("4", "SDA", "SDA"),
       ("5", "VCC", "3V3"), ("6", "GND", "GND")],
      "Real-time clock with CR2032 backup; I2C pull-ups are on the module"),
@@ -176,13 +181,13 @@ HOLES = [(23.5, 23.5), (116.5, 23.5), (23.5, 96.5), (116.5, 96.5)]
 
 PLACE = {  # ref: (x, y, rotation)
     "U1": (30.0, 32.0, 0),       # DevKit rows at y=32 and y=57.4, pins along x 30..65.6
-    "U2": (72.0, 30.0, 0),       # StepStick rows at y=30 and 45.24
+    "U6": (72.0, 30.0, 0),       # StepStick rows at y=30 and 45.24
     "JP1": (96.0, 30.0, 0),
     "JP2": (96.0, 36.0, 0),
     "J3": (96.0, 44.0, 0),
     "C1": (72.0, 54.0, 0),
     "U5": (96.0, 54.0, 0),
-    "U3": (96.0, 62.0, 0),
+    "U2": (96.0, 62.0, 0),
     "J5": (96.0, 70.0, 0),
     "J4": (96.0, 78.0, 0),
     "R5": (95.0, 84.0, 0),
@@ -267,9 +272,7 @@ def schematic(nets):
     for idx, (ref, value, kind, pins, _) in enumerate(PARTS):
         lib, w, top, per_side, two_sided = lib_symbol(ref, value, pins, kind)
         libs.append(lib)
-        c = 0 if ref == "U1" else 1 if ref == "U2" else 2 + (idx % 3)
-        if ref in ("U1", "U2"):
-            c = 0 if ref == "U1" else 1
+        c = 0 if ref == "U1" else 1 if ref == "U6" else 2 + (idx % 3)
         x = col_x[c]
         y = cur[c] + top
         cur[c] = y + top + 12
@@ -304,7 +307,7 @@ def schematic(nets):
         'AFD controller carrier - Rev A',
         'Power: J1 2S pack -> F1 3A -> Q2 reverse protection -> SW1 -> VBAT (6.0-8.4 V)',
         'VBAT feeds U2 VMOT, J2 disc motor (via Q1 low-side), U4 buck -> 5V -> U1 VIN; U1 makes 3V3',
-        'Stepper driver: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
+        'Stepper driver U6: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
         'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 VBAT=34 SDA=21 SCL=22',
     ]
     text = "\n".join(f'  (text "{t}" (exclude_from_sim no) (at 40 {200 + 5 * i} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid "{U()}"))'
@@ -444,7 +447,7 @@ def preview_svg(nets, path: Path):
 
 
 LABELS = {  # short names for the labelled preview
-    "U1": "ESP32 DevKit V1", "U2": "TMC2208", "U3": "DS3231 clock", "U4": "5 V buck",
+    "U1": "ESP32 DevKit V1", "U6": "TMC2208", "U2": "DS3231 clock", "U4": "5 V buck",
     "U5": "HX711 load-cell amp", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
     "D1": "1N5822 flyback", "F1": "3 A fuse", "SW1": "power switch", "R1": "100k", "R2": "33k",
     "R3": "100R gate", "R4": "100k pull-down", "R5": "10k Hall pull-up", "C1": "100uF", "C2": "100uF",

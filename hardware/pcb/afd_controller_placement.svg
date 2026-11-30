@@ -68,7 +68,7 @@
 <circle cx="303.36" cy="254.39999999999998" r="5.1" fill="#999"/>
 <circle cx="303.36" cy="254.39999999999998" r="2.7" fill="#2f6b3a"/>
 <rect x="330.0" y="78.0" width="130.68" height="115.44000000000001" fill="none" stroke="#fff" stroke-width="1.2"/>
-<text x="330.0" y="75.0" font-size="10" fill="#fff" font-weight="bold">U2</text>
+<text x="330.0" y="75.0" font-size="10" fill="#fff" font-weight="bold">U6</text>
 <rect x="336.9" y="84.9" width="10.2" height="10.2" fill="#d9b35a"/>
 <circle cx="342.0" cy="90.0" r="2.7" fill="#2f6b3a"/>
 <circle cx="357.24" cy="90.0" r="5.1" fill="#d9b35a"/>
@@ -102,7 +102,7 @@
 <circle cx="448.68" cy="181.44" r="5.1" fill="#d9b35a"/>
 <circle cx="448.68" cy="181.44" r="2.7" fill="#2f6b3a"/>
 <rect x="478.20000000000005" y="274.20000000000005" width="91.80000000000001" height="15.600000000000001" fill="none" stroke="#fff" stroke-width="1.2"/>
-<text x="478.20000000000005" y="271.20000000000005" font-size="10" fill="#fff" font-weight="bold">U3</text>
+<text x="478.20000000000005" y="271.20000000000005" font-size="10" fill="#fff" font-weight="bold">U2</text>
 <rect x="480.9" y="276.9" width="10.2" height="10.2" fill="#999"/>
 <circle cx="486.0" cy="282.0" r="2.7" fill="#2f6b3a"/>
 <circle cx="501.24" cy="282.0" r="5.1" fill="#999"/>

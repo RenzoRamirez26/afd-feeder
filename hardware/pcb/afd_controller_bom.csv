@@ -1,7 +1,7 @@
 Ref,Value,Footprint,Description
 U1,ESP32 DevKit V1 (30-pin),esp32,"Controller. Plugs into two 1x15 female headers, 25.4 mm apart"
-U2,TMC2208 StepStick (A4988 fallback),stepstick,NEMA 17 driver. TMC2208 runs from 4.75 V; A4988/DRV8825 need VMOT >= 8 V
-U3,DS3231 RTC module (ZS-042),hdr1x6,Real-time clock with CR2032 backup; I2C pull-ups are on the module
+U6,TMC2208 StepStick (A4988 fallback),stepstick,NEMA 17 driver. TMC2208 runs from 4.75 V; A4988/DRV8825 need VMOT >= 8 V
+U2,DS3231 RTC module (ZS-042),hdr1x6,Real-time clock with CR2032 backup; I2C pull-ups are on the module
 U4,MP1584EN buck module (set to 5.0 V),buck,"6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"
 U5,HX711 module (MCU side),hdr1x4,Load-cell amplifier. Load cell wires (E+ E- A- A+) go to the module's other edge
 Q1,IRLZ44N,to220,"Logic-level N-MOSFET, low-side switch for the disc gear motor"
