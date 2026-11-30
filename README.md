@@ -102,6 +102,7 @@ Open <http://localhost:8080>, press **Dispense now**, and watch the hopper weigh
 | `make test` | API contract test against the simulator | `pip install pytest` |
 | `make lint` | Ruff over the Python | `pip install ruff` |
 | `make embed` | Bake `index.html` into `dashboard_html.h` for the firmware | – |
+| `make demo-sync` | Re-copy `software/dashboard/index.html` into `docs/demo/` so the [GitHub Pages demo](https://renzoramirez26.github.io/afd-feeder/demo/) matches the real dashboard | – |
 | `make qr` | QR code for the dashboard URL, printed to the terminal and saved to `docs/images/demo_qr.*` (`URL=...`) | `pip install segno` |
 | `make telemetry-up` / `make telemetry-down` | Start / stop InfluxDB + Grafana at <http://localhost:3000> (admin/admin) | Docker Desktop |
 | `make bridge` | Poll the feeder into InfluxDB every 10 s (`BRIDGE_ARGS="--feeder http://<esp32-ip>"`) | `make telemetry-up` |
