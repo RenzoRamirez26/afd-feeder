@@ -180,7 +180,7 @@ PLACE = {  # ref: (x, y, rotation)
     "JP1": (96.0, 30.0, 0),
     "JP2": (96.0, 36.0, 0),
     "J3": (96.0, 44.0, 0),
-    "C1": (72.0, 52.0, 0),
+    "C1": (72.0, 54.0, 0),
     "U5": (96.0, 54.0, 0),
     "U3": (96.0, 62.0, 0),
     "J5": (96.0, 70.0, 0),
@@ -200,7 +200,7 @@ PLACE = {  # ref: (x, y, rotation)
     "Q1": (72.0, 64.0, 0),
     "R3": (72.0, 70.0, 0),
     "R4": (72.0, 74.0, 0),
-    "D1": (72.0, 78.0, 0),
+    "D1": (72.0, 80.0, 0),
     "J2": (84.0, 66.0, 0),
 }
 
@@ -438,7 +438,52 @@ def preview_svg(nets, path: Path):
             else:
                 out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
             out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
-    out.append(f'<text x="{X(x0+2)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · placed, unrouted</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · placed, unrouted</text>')
+    out.append('</svg>')
+    path.write_text("\n".join(out))
+
+
+LABELS = {  # short names for the labelled preview
+    "U1": "ESP32 DevKit V1", "U2": "TMC2208", "U3": "DS3231 clock", "U4": "5 V buck",
+    "U5": "HX711 load-cell amp", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
+    "D1": "1N5822 flyback", "F1": "3 A fuse", "SW1": "power switch", "R1": "100k", "R2": "33k",
+    "R3": "100R gate", "R4": "100k pull-down", "R5": "10k Hall pull-up", "C1": "100uF", "C2": "100uF",
+    "C3": "10uF", "C4": "100nF", "C5": "100nF", "J1": "battery 2S", "J2": "disc motor",
+    "J3": "NEMA 17", "J4": "Hall sensor", "J5": "spare I2C", "JP1": "MS1", "JP2": "MS2",
+}
+
+
+def labeled_svg(path: Path):
+    """Preview with the real part name on every footprint, for slides and the README."""
+    x0, y0, x1, y1 = BOARD
+    s = 6
+    W, H = (x1 - x0 + 10) * s, (y1 - y0 + 10) * s
+    ox, oy = (x0 - 5), (y0 - 5)
+    def X(v): return (v - ox) * s
+    def Y(v): return (v - oy) * s
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif">',
+           f'<rect width="{W}" height="{H}" fill="#f4f1ea"/>',
+           f'<rect x="{X(x0)}" y="{Y(y0)}" width="{(x1-x0)*s}" height="{(y1-y0)*s}" fill="#2f6b3a" stroke="#111" stroke-width="2"/>']
+    for hx, hy in HOLES:
+        out.append(f'<circle cx="{X(hx)}" cy="{Y(hy)}" r="{1.6*s}" fill="#f4f1ea" stroke="#ccc"/>')
+    for ref, value, kind, pins, _ in PARTS:
+        px, py, _ = PLACE[ref]
+        fx0, fy0, fx1, fy1 = FOOTPRINTS[kind]["outline"]
+        out.append(f'<rect x="{X(px+fx0)}" y="{Y(py+fy0)}" width="{(fx1-fx0)*s}" height="{(fy1-fy0)*s}" fill="#3a7d47" stroke="#fff" stroke-width="1.2"/>')
+        for (qx, qy, _d, size, shape), (num, name, net) in zip(FOOTPRINTS[kind]["pads"], pins):
+            col = "#d9b35a" if net else "#999"
+            if shape == "rect":
+                out.append(f'<rect x="{X(px+qx)-size*s/2}" y="{Y(py+qy)-size*s/2}" width="{size*s}" height="{size*s}" fill="{col}"/>')
+            else:
+                out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
+            out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
+        w_mm, h_mm = fx1 - fx0, fy1 - fy0
+        if w_mm >= 20 and h_mm >= 8:      # modules and terminals: name inside
+            cx, cy = X(px + (fx0 + fx1) / 2), Y(py + (fy0 + fy1) / 2)
+            out.append(f'<text x="{cx}" y="{cy}" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">{ref} · {LABELS.get(ref, value)}</text>')
+        else:                              # small parts: reference only, see the table
+            out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="11" fill="#fff" font-weight="bold">{ref}</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · see table for small parts</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 
@@ -450,7 +495,8 @@ def main():
     (HERE / f"{NAME}.kicad_pcb").write_text(pcb(nets))
     bom_csv(HERE / f"{NAME}_bom.csv")
     preview_svg(nets, HERE / f"{NAME}_placement.svg")
-    print(f"wrote {NAME}.kicad_pro/.kicad_sch/.kicad_pcb, {NAME}_bom.csv, {NAME}_placement.svg "
+    labeled_svg(HERE / f"{NAME}_labeled.svg")
+    print(f"wrote {NAME}.kicad_pro/.kicad_sch/.kicad_pcb, {NAME}_bom.csv, {NAME}_placement.svg, {NAME}_labeled.svg "
           f"({len(PARTS)} parts, {len(nets)} nets)")
 
 
