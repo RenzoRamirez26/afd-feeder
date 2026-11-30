@@ -1,0 +1,452 @@
+#!/usr/bin/env python3
+"""Generate the AFD controller carrier PCB as a KiCad 8 project.
+
+    python3 hardware/pcb/gen_kicad.py        # writes afd_controller.kicad_* + BOM + SVG preview
+
+The board is a *carrier*: the ESP32 DevKit, the StepStick stepper driver, the HX711
+and DS3231 breakouts and the buck module plug into sockets; the discrete parts
+(MOSFET stage, flyback diode, reverse-polarity MOSFET, fuse, battery divider,
+Hall pull-up, bulk caps, screw terminals) are on the board. Everything is
+through-hole so it can be hand-soldered.
+
+Output is deliberately plain: embedded symbols and footprints (no external
+libraries needed), global labels instead of wires, parts placed and netted,
+ground pour on the back. Open it in KiCad 8, run DRC, then route (or let
+Freerouting do it) - see hardware/pcb/README.md.
+"""
+from __future__ import annotations
+
+import csv
+import uuid
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+NAME = "afd_controller"
+ROOT_UUID = "a0b1c2d3-0000-4000-8000-000000000afd"
+
+
+def U() -> str:
+    return str(uuid.uuid4())
+
+
+# ----------------------------------------------------------------------------
+# Parts: (ref, value, footprint-kind, pins[(number, name, net)], description)
+# Pin order in the list is the physical pin order of the socket/footprint.
+# ----------------------------------------------------------------------------
+
+ESP32_PINS = [  # DOIT ESP32 DevKit V1, 30 pins. Row A = pins 1-15, row B = 16-30
+    ("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "D15", None), ("4", "D2", None),
+    ("5", "D4", None), ("6", "RX2", None), ("7", "TX2", None), ("8", "D5", None),
+    ("9", "D18", None), ("10", "D19", None), ("11", "D21", "SDA"), ("12", "RX0", None),
+    ("13", "TX0", None), ("14", "D22", "SCL"), ("15", "D23", None),
+    ("16", "VIN", "5V"), ("17", "GND", "GND"), ("18", "D13", "HALL"), ("19", "D12", None),
+    ("20", "D14", "STEP_EN"), ("21", "D27", "DIR"), ("22", "D26", "STEP"),
+    ("23", "D25", "MOTOR_PWM"), ("24", "D33", "HX_SCK"), ("25", "D32", "HX_DT"),
+    ("26", "D35", None), ("27", "D34", "VBAT_SENSE"), ("28", "VN", None),
+    ("29", "VP", None), ("30", "EN", None),
+]
+
+STEPSTICK_PINS = [  # row A pins 1-8, row B pins 9-16 (A4988 / DRV8825 / TMC2208 order)
+    ("1", "EN", "STEP_EN"), ("2", "MS1", "MS1"), ("3", "MS2", "MS2"), ("4", "MS3", None),
+    ("5", "RST", "RST_SLP"), ("6", "SLP", "RST_SLP"), ("7", "STEP", "STEP"), ("8", "DIR", "DIR"),
+    ("9", "VMOT", "VBAT"), ("10", "GND", "GND"), ("11", "2B", "ST_2B"), ("12", "2A", "ST_2A"),
+    ("13", "1A", "ST_1A"), ("14", "1B", "ST_1B"), ("15", "VDD", "3V3"), ("16", "GND", "GND"),
+]
+
+PARTS = [
+    # ref, value, kind, pins, description
+    ("U1", "ESP32 DevKit V1 (30-pin)", "esp32", ESP32_PINS,
+     "Controller. Plugs into two 1x15 female headers, 25.4 mm apart"),
+    ("U2", "TMC2208 StepStick (A4988 fallback)", "stepstick", STEPSTICK_PINS,
+     "NEMA 17 driver. TMC2208 runs from 4.75 V; A4988/DRV8825 need VMOT >= 8 V"),
+    ("U3", "DS3231 RTC module (ZS-042)", "hdr1x6",
+     [("1", "32K", None), ("2", "SQW", None), ("3", "SCL", "SCL"), ("4", "SDA", "SDA"),
+      ("5", "VCC", "3V3"), ("6", "GND", "GND")],
+     "Real-time clock with CR2032 backup; I2C pull-ups are on the module"),
+    ("U4", "MP1584EN buck module (set to 5.0 V)", "buck",
+     [("1", "IN+", "VBAT"), ("2", "IN-", "GND"), ("3", "OUT+", "5V"), ("4", "OUT-", "GND")],
+     "6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"),
+    ("U5", "HX711 module (MCU side)", "hdr1x4",
+     [("1", "GND", "GND"), ("2", "DT", "HX_DT"), ("3", "SCK", "HX_SCK"), ("4", "VCC", "3V3")],
+     "Load-cell amplifier. Load cell wires (E+ E- A- A+) go to the module's other edge"),
+    ("Q1", "IRLZ44N", "to220",
+     [("1", "G", "Q1_GATE"), ("2", "D", "MOTOR_N"), ("3", "S", "GND")],
+     "Logic-level N-MOSFET, low-side switch for the disc gear motor"),
+    ("Q2", "IRF9540N", "to220",
+     [("1", "G", "GND"), ("2", "D", "BAT_F"), ("3", "S", "BAT_P")],
+     "P-MOSFET reverse-polarity protection (drain to battery, source to load)"),
+    ("D1", "1N5822", "diode_axial",
+     [("1", "K", "VBAT"), ("2", "A", "MOTOR_N")],
+     "Flyback diode across the gear motor (cathode to VBAT)"),
+    ("F1", "Fuse 3 A (5x20 mm, clips)", "fuse5x20",
+     [("1", "1", "BAT_RAW"), ("2", "2", "BAT_F")],
+     "Battery fuse"),
+    ("SW1", "Power switch (SPST)", "hdr1x2",
+     [("1", "1", "BAT_P"), ("2", "2", "VBAT")],
+     "Panel switch via 2-pin header, or bridge the header"),
+    ("R1", "100k", "res_axial", [("1", "1", "VBAT"), ("2", "2", "VBAT_SENSE")],
+     "Battery divider, top"),
+    ("R2", "33k", "res_axial", [("1", "1", "VBAT_SENSE"), ("2", "2", "GND")],
+     "Battery divider, bottom (matches BATTERY_DIVIDER 133/33 in config.h)"),
+    ("R3", "100R", "res_axial", [("1", "1", "MOTOR_PWM"), ("2", "2", "Q1_GATE")],
+     "MOSFET gate series resistor"),
+    ("R4", "100k", "res_axial", [("1", "1", "Q1_GATE"), ("2", "2", "GND")],
+     "MOSFET gate pull-down (motor off while ESP32 boots)"),
+    ("R5", "10k", "res_axial", [("1", "1", "3V3"), ("2", "2", "HALL")],
+     "Hall switch pull-up (A3144 is open-collector)"),
+    ("C1", "100uF 16V", "cap_radial", [("1", "+", "VBAT"), ("2", "-", "GND")],
+     "Bulk cap at the stepper driver VMOT"),
+    ("C2", "100uF 16V", "cap_radial", [("1", "+", "VBAT"), ("2", "-", "GND")],
+     "Bulk cap at the buck input / motor"),
+    ("C3", "10uF 16V", "cap_radial", [("1", "+", "5V"), ("2", "-", "GND")],
+     "5 V rail cap"),
+    ("C4", "100nF", "cap_ceramic", [("1", "1", "VBAT_SENSE"), ("2", "2", "GND")],
+     "ADC filter"),
+    ("C5", "100nF", "cap_ceramic", [("1", "1", "HALL"), ("2", "2", "GND")],
+     "Hall input filter"),
+    ("J1", "Battery 2S (screw 5.08)", "screw2", [("1", "+", "BAT_RAW"), ("2", "-", "GND")],
+     "Two 18650 in series, 6.0-8.4 V, through the pack's BMS"),
+    ("J2", "Disc motor (screw 5.08)", "screw2", [("1", "+", "VBAT"), ("2", "-", "MOTOR_N")],
+     "DC gear motor for the spinning disc"),
+    ("J3", "NEMA 17 (JST-XH 4)", "hdr1x4",
+     [("1", "1A", "ST_1A"), ("2", "1B", "ST_1B"), ("3", "2A", "ST_2A"), ("4", "2B", "ST_2B")],
+     "Stepper coils; swap one pair if it turns the wrong way"),
+    ("J4", "Hall sensor (JST-XH 3)", "hdr1x3",
+     [("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "OUT", "HALL")],
+     "A3144 at the valve rim; active LOW"),
+    ("J5", "Spare I2C", "hdr1x4",
+     [("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "SDA", "SDA"), ("4", "SCL", "SCL")],
+     "Future sensor header"),
+    ("JP1", "MS1 (microstep)", "hdr1x3",
+     [("1", "3V3", "3V3"), ("2", "MS1", "MS1"), ("3", "GND", "GND")],
+     "Jumper: MS1 high/low"),
+    ("JP2", "MS2 (microstep)", "hdr1x3",
+     [("1", "3V3", "3V3"), ("2", "MS2", "MS2"), ("3", "GND", "GND")],
+     "Jumper: MS2 high/low"),
+]
+
+# ----------------------------------------------------------------------------
+# Footprint geometry (mm). pads: list of (x, y, drill, size, shape)
+# ----------------------------------------------------------------------------
+
+def hdr_pads(n: int, pitch: float = 2.54, y: float = 0.0):
+    return [((i * pitch), y, 1.0, 1.7, "rect" if i == 0 else "circle") for i in range(n)]
+
+
+def two_row(n_per_row: int, row_gap: float):
+    return hdr_pads(n_per_row, y=0) + hdr_pads(n_per_row, y=row_gap)
+
+
+FOOTPRINTS = {
+    "esp32": {"pads": two_row(15, 25.4), "outline": (-3, -3, 14 * 2.54 + 3, 25.4 + 3)},
+    "stepstick": {"pads": two_row(8, 15.24), "outline": (-2, -2, 7 * 2.54 + 2, 15.24 + 2)},
+    "hdr1x2": {"pads": hdr_pads(2), "outline": (-1.3, -1.3, 1 * 2.54 + 1.3, 1.3)},
+    "hdr1x3": {"pads": hdr_pads(3), "outline": (-1.3, -1.3, 2 * 2.54 + 1.3, 1.3)},
+    "hdr1x4": {"pads": hdr_pads(4), "outline": (-1.3, -1.3, 3 * 2.54 + 1.3, 1.3)},
+    "hdr1x6": {"pads": hdr_pads(6), "outline": (-1.3, -1.3, 5 * 2.54 + 1.3, 1.3)},
+    "buck": {"pads": [(0, 0, 1.0, 1.8, "rect"), (0, 12.0, 1.0, 1.8, "circle"),
+                      (17.0, 0, 1.0, 1.8, "circle"), (17.0, 12.0, 1.0, 1.8, "circle")],
+             "outline": (-2.5, -2.5, 19.5, 14.5)},
+    "to220": {"pads": [(0, 0, 1.1, 2.0, "rect"), (2.54, 0, 1.1, 2.0, "circle"),
+                       (5.08, 0, 1.1, 2.0, "circle")],
+              "outline": (-2.6, -3.5, 7.7, 1.5)},
+    "diode_axial": {"pads": [(0, 0, 1.1, 2.0, "rect"), (10.16, 0, 1.1, 2.0, "circle")],
+                    "outline": (1.5, -1.8, 8.7, 1.8)},
+    "res_axial": {"pads": [(0, 0, 0.8, 1.6, "rect"), (10.16, 0, 0.8, 1.6, "circle")],
+                  "outline": (2.0, -1.2, 8.2, 1.2)},
+    "cap_radial": {"pads": [(0, 0, 0.8, 1.6, "rect"), (2.5, 0, 0.8, 1.6, "circle")],
+                   "outline": (-2.0, -3.3, 4.5, 3.3)},
+    "cap_ceramic": {"pads": [(0, 0, 0.8, 1.6, "rect"), (5.08, 0, 0.8, 1.6, "circle")],
+                    "outline": (-0.5, -1.5, 5.6, 1.5)},
+    "screw2": {"pads": [(0, 0, 1.3, 2.6, "rect"), (5.08, 0, 1.3, 2.6, "circle")],
+               "outline": (-2.6, -4.0, 7.7, 4.0)},
+    "fuse5x20": {"pads": [(0, 0, 1.3, 2.6, "rect"), (22.0, 0, 1.3, 2.6, "circle")],
+                 "outline": (-3.0, -3.5, 25.0, 3.5)},
+}
+
+# Board outline and placement (mm). Board is 100 x 80, origin top-left at (20, 20).
+BOARD = (20.0, 20.0, 120.0, 100.0)
+HOLES = [(23.5, 23.5), (116.5, 23.5), (23.5, 96.5), (116.5, 96.5)]
+
+PLACE = {  # ref: (x, y, rotation)
+    "U1": (30.0, 32.0, 0),       # DevKit rows at y=32 and y=57.4, pins along x 30..65.6
+    "U2": (72.0, 30.0, 0),       # StepStick rows at y=30 and 45.24
+    "JP1": (96.0, 30.0, 0),
+    "JP2": (96.0, 36.0, 0),
+    "J3": (96.0, 44.0, 0),
+    "C1": (72.0, 52.0, 0),
+    "U5": (96.0, 54.0, 0),
+    "U3": (96.0, 62.0, 0),
+    "J5": (96.0, 70.0, 0),
+    "J4": (96.0, 78.0, 0),
+    "R5": (95.0, 84.0, 0),
+    "C5": (95.0, 89.0, 0),
+    "J1": (30.0, 88.0, 0),
+    "F1": (44.0, 88.0, 0),
+    "Q2": (74.0, 88.0, 0),
+    "SW1": (86.0, 88.0, 0),
+    "U4": (30.0, 66.0, 0),
+    "C2": (52.0, 72.0, 0),
+    "C3": (52.0, 80.0, 0),
+    "R1": (58.0, 66.0, 0),
+    "R2": (58.0, 70.0, 0),
+    "C4": (58.0, 76.0, 0),
+    "Q1": (72.0, 64.0, 0),
+    "R3": (72.0, 70.0, 0),
+    "R4": (72.0, 74.0, 0),
+    "D1": (72.0, 78.0, 0),
+    "J2": (84.0, 66.0, 0),
+}
+
+# ----------------------------------------------------------------------------
+# Net numbering
+# ----------------------------------------------------------------------------
+
+def collect_nets():
+    names = []
+    for _, _, _, pins, _ in PARTS:
+        for _, _, net in pins:
+            if net and net not in names:
+                names.append(net)
+    pref = ["GND", "3V3", "5V", "VBAT", "BAT_RAW", "BAT_F", "BAT_P"]
+    ordered = [n for n in pref if n in names] + sorted(n for n in names if n not in pref)
+    return {n: i + 1 for i, n in enumerate(ordered)}
+
+
+# ----------------------------------------------------------------------------
+# Schematic
+# ----------------------------------------------------------------------------
+
+def sym_name(ref: str) -> str:
+    return f"AFD:{ref}"
+
+
+def lib_symbol(ref, value, pins, kind):
+    """A box with pins on the left (odd rows) - simple, readable, library-free."""
+    n = len(pins)
+    two_sided = kind in ("esp32", "stepstick")
+    per_side = (n + 1) // 2 if two_sided else n
+    h = per_side * 2.54 + 2.54
+    w = 25.4 if two_sided else 17.78
+    top = h / 2
+    lines = [f'    (symbol "{sym_name(ref)}" (pin_names (offset 1.016)) (exclude_from_sim no) (in_bom yes) (on_board yes)',
+             f'      (property "Reference" "{ref[0] if not ref.startswith("JP") else "JP"}" (at 0 {top + 1.27:.2f} 0) (effects (font (size 1.27 1.27))))',
+             f'      (property "Value" "{value}" (at 0 {-top - 1.27:.2f} 0) (effects (font (size 1.27 1.27))))',
+             f'      (property "Footprint" "AFD:{kind}" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))',
+             f'      (property "Datasheet" "" (at 0 0 0) (effects (font (size 1.27 1.27)) (hide yes)))',
+             f'      (symbol "{ref}_0_1"',
+             f'        (rectangle (start {-w/2:.2f} {top:.2f}) (end {w/2:.2f} {-top:.2f}) (stroke (width 0.254) (type default)) (fill (type background)))',
+             f'      )',
+             f'      (symbol "{ref}_1_1"']
+    for i, (num, name, _) in enumerate(pins):
+        if two_sided and i >= per_side:
+            row = i - per_side
+            x, ang = w / 2 + 2.54, 180
+        else:
+            row = i
+            x, ang = -w / 2 - 2.54, 0
+        y = top - 2.54 * (row + 1)
+        lines.append(f'        (pin passive line (at {x:.2f} {y:.2f} {ang}) (length 2.54) '
+                     f'(name "{name}" (effects (font (size 1.27 1.27)))) (number "{num}" (effects (font (size 1.27 1.27)))))')
+    lines += ['      )', '    )']
+    return "\n".join(lines), w, top, per_side, two_sided
+
+
+def schematic(nets):
+    libs, inst = [], []
+    # grid placement of symbols on an A3 sheet
+    col_x = [40, 110, 180, 250, 320]
+    cur = {c: 25.0 for c in range(len(col_x))}
+    order = [p[0] for p in PARTS]
+    for idx, (ref, value, kind, pins, _) in enumerate(PARTS):
+        lib, w, top, per_side, two_sided = lib_symbol(ref, value, pins, kind)
+        libs.append(lib)
+        c = 0 if ref == "U1" else 1 if ref == "U2" else 2 + (idx % 3)
+        if ref in ("U1", "U2"):
+            c = 0 if ref == "U1" else 1
+        x = col_x[c]
+        y = cur[c] + top
+        cur[c] = y + top + 12
+        props = [f'    (property "Reference" "{ref}" (at {x:.2f} {y - top - 2:.2f} 0) (effects (font (size 1.27 1.27))))',
+                 f'    (property "Value" "{value}" (at {x:.2f} {y + top + 2:.2f} 0) (effects (font (size 1.27 1.27))))',
+                 f'    (property "Footprint" "AFD:{kind}" (at {x:.2f} {y:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes)))',
+                 f'    (property "Datasheet" "" (at {x:.2f} {y:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes)))']
+        pin_lines = [f'    (pin "{num}" (uuid "{U()}"))' for num, _, _ in pins]
+        inst.append(f'  (symbol (lib_id "{sym_name(ref)}") (at {x:.2f} {y:.2f} 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "{U()}")\n'
+                    + "\n".join(props) + "\n" + "\n".join(pin_lines)
+                    + f'\n    (instances (project "{NAME}" (path "/{ROOT_UUID}" (reference "{ref}") (unit 1))))\n  )')
+        # global labels at pin ends
+        for i, (num, name, net) in enumerate(pins):
+            if two_sided and i >= per_side:
+                row = i - per_side
+                px, left = w / 2 + 2.54, False
+            else:
+                row = i
+                px, left = -w / 2 - 2.54, True
+            py = top - 2.54 * (row + 1)
+            sx, sy = x + px, y - py
+            label = net if net else f"NC_{ref}_{num}"
+            if not net:
+                inst.append(f'  (no_connect (at {sx:.2f} {sy:.2f}) (uuid "{U()}"))')
+                continue
+            ang = 180 if left else 0
+            just = "right" if left else "left"
+            inst.append(f'  (global_label "{label}" (shape bidirectional) (at {sx:.2f} {sy:.2f} {ang}) (fields_autoplaced yes) '
+                        f'(effects (font (size 1.27 1.27)) (justify {just})) (uuid "{U()}") '
+                        f'(property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {sx:.2f} {sy:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes))))')
+    notes = [
+        'AFD controller carrier - Rev A',
+        'Power: J1 2S pack -> F1 3A -> Q2 reverse protection -> SW1 -> VBAT (6.0-8.4 V)',
+        'VBAT feeds U2 VMOT, J2 disc motor (via Q1 low-side), U4 buck -> 5V -> U1 VIN; U1 makes 3V3',
+        'Stepper driver: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
+        'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 VBAT=34 SDA=21 SCL=22',
+    ]
+    text = "\n".join(f'  (text "{t}" (exclude_from_sim no) (at 40 {200 + 5 * i} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid "{U()}"))'
+                     for i, t in enumerate(notes))
+    return (f'(kicad_sch (version 20231120) (generator "afd_gen") (generator_version "8.0")\n'
+            f'  (uuid "{ROOT_UUID}")\n  (paper "A3")\n'
+            f'  (title_block (title "AFD controller carrier") (date "2026-11-30") (rev "A") (company "Delaware State University") '
+            f'(comment 1 "Lorenzo Ramirez, Ramon Reyes") (comment 2 "Automated Food Dispenser - Senior Design"))\n'
+            f'  (lib_symbols\n' + "\n".join(libs) + '\n  )\n'
+            + "\n".join(inst) + "\n" + text + '\n'
+            f'  (sheet_instances (path "/" (page "1")))\n)\n')
+
+
+# ----------------------------------------------------------------------------
+# PCB
+# ----------------------------------------------------------------------------
+
+LAYERS = """  (layers
+    (0 "F.Cu" signal) (31 "B.Cu" signal)
+    (32 "B.Adhes" user "B.Adhesive") (33 "F.Adhes" user "F.Adhesive")
+    (34 "B.Paste" user) (35 "F.Paste" user)
+    (36 "B.SilkS" user "B.Silkscreen") (37 "F.SilkS" user "F.Silkscreen")
+    (38 "B.Mask" user) (39 "F.Mask" user)
+    (40 "Dwgs.User" user "User.Drawings") (41 "Cmts.User" user "User.Comments")
+    (42 "Eco1.User" user "User.Eco1") (43 "Eco2.User" user "User.Eco2")
+    (44 "Edge.Cuts" user) (45 "Margin" user)
+    (46 "B.CrtYd" user "B.Courtyard") (47 "F.CrtYd" user "F.Courtyard")
+    (48 "B.Fab" user) (49 "F.Fab" user)
+  )"""
+
+
+def footprint(ref, value, kind, pins, nets, x, y, rot):
+    fp = FOOTPRINTS[kind]
+    x0, y0, x1, y1 = fp["outline"]
+    out = [f'  (footprint "AFD:{kind}" (layer "F.Cu") (uuid "{U()}") (at {x:.3f} {y:.3f} {rot})',
+           f'    (property "Reference" "{ref}" (at {(x0 + x1) / 2:.2f} {y0 - 1.6:.2f} 0) (layer "F.SilkS") (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))',
+           f'    (property "Value" "{value}" (at {(x0 + x1) / 2:.2f} {y1 + 1.6:.2f} 0) (layer "F.Fab") (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))',
+           f'    (property "Footprint" "AFD:{kind}" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1.27 1.27))))',
+           f'    (property "Datasheet" "" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1.27 1.27))))',
+           f'    (property "Description" "" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1.27 1.27))))',
+           f'    (attr through_hole)',
+           f'    (fp_rect (start {x0:.2f} {y0:.2f}) (end {x1:.2f} {y1:.2f}) (stroke (width 0.12) (type default)) (fill none) (layer "F.SilkS") (uuid "{U()}"))',
+           f'    (fp_rect (start {x0 - 0.25:.2f} {y0 - 0.25:.2f}) (end {x1 + 0.25:.2f} {y1 + 0.25:.2f}) (stroke (width 0.05) (type default)) (fill none) (layer "F.CrtYd") (uuid "{U()}"))']
+    for (px, py, drill, size, shape), (num, _, net) in zip(fp["pads"], pins):
+        netpart = f' (net {nets[net]} "{net}")' if net else ""
+        out.append(f'    (pad "{num}" thru_hole {shape} (at {px:.3f} {py:.3f}) (size {size} {size}) (drill {drill}) '
+                   f'(layers "*.Cu" "*.Mask"){netpart} (uuid "{U()}"))')
+    out.append('  )')
+    return "\n".join(out)
+
+
+def hole(x, y):
+    return (f'  (footprint "AFD:M3_hole" (layer "F.Cu") (uuid "{U()}") (at {x} {y})\n'
+            f'    (property "Reference" "H" (at 0 -4 0) (layer "F.SilkS") (hide yes) (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))\n'
+            f'    (property "Value" "M3" (at 0 4 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))\n'
+            f'    (attr exclude_from_bom exclude_from_pos_files)\n'
+            f'    (pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask") (uuid "{U()}"))\n  )')
+
+
+def pcb(nets):
+    x0, y0, x1, y1 = BOARD
+    parts = []
+    for ref, value, kind, pins, _ in PARTS:
+        px, py, rot = PLACE[ref]
+        parts.append(footprint(ref, value, kind, pins, nets, px, py, rot))
+    parts += [hole(x, y) for x, y in HOLES]
+    net_decl = '  (net 0 "")\n' + "\n".join(f'  (net {i} "{n}")' for n, i in nets.items())
+    pts = f'(xy {x0} {y0}) (xy {x1} {y0}) (xy {x1} {y1}) (xy {x0} {y1})'
+    zone = (f'  (zone (net {nets["GND"]}) (net_name "GND") (layer "B.Cu") (uuid "{U()}") (hatch edge 0.5) '
+            f'(connect_pads (clearance 0.4)) (min_thickness 0.25) (filled_areas_thickness no) '
+            f'(fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {pts})))')
+    title = (f'  (gr_text "AFD controller  Rev A  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
+             f'(effects (font (size 1.5 1.5) (thickness 0.2))))')
+    return (f'(kicad_pcb (version 20240108) (generator "afd_gen") (generator_version "8.0")\n'
+            f'  (general (thickness 1.6) (legacy_teardrops no))\n  (paper "A4")\n'
+            f'  (title_block (title "AFD controller carrier") (date "2026-11-30") (rev "A") (company "Delaware State University"))\n'
+            f'{LAYERS}\n'
+            f'  (setup (pad_to_mask_clearance 0.05) (allow_soldermask_bridges_in_footprints no) '
+            f'(pcbplotparams (layerselection 0x00010fc_ffffffff) (plot_on_all_layers_selection 0x0000000_00000000) (disableapertmacros no) (usegerberextensions no) (usegerberattributes yes) (usegerberadvancedattributes yes) (creategerberjobfile yes) (dashed_line_dash_ratio 12.0) (dashed_line_gap_ratio 3.0) (svgprecision 4) (plotframeref no) (viasonmask no) (mode 1) (useauxorigin no) (hpglpennumber 1) (hpglpenspeed 20) (hpglpendiameter 15.0) (pdf_front_fp_property_popups yes) (pdf_back_fp_property_popups yes) (dxfpolygonmode no) (dxfimperialunits yes) (dxfusepcbnewfont yes) (psnegative no) (psa4output no) (plotreference yes) (plotvalue yes) (plotfptext yes) (plotinvisibletext no) (sketchpadsonfab no) (subtractmaskfromsilk no) (outputformat 1) (mirror no) (drillshape 1) (scaleselection 1) (outputdirectory "")))\n'
+            f'{net_decl}\n'
+            + "\n".join(parts) + "\n"
+            f'  (gr_rect (start {x0} {y0}) (end {x1} {y1}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (uuid "{U()}"))\n'
+            f'{title}\n{zone}\n)\n')
+
+
+def project():
+    return ('{\n  "board": {"design_settings": {"defaults": {}, "rules": {"min_clearance": 0.2, "min_track_width": 0.25, "min_via_diameter": 0.6, "min_via_annular_width": 0.15}},\n'
+            '    "layer_presets": [], "viewports": []},\n'
+            '  "boards": [], "cvpcb": {"equivalence_files": []}, "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},\n'
+            f'  "meta": {{"filename": "{NAME}.kicad_pro", "version": 1}},\n'
+            '  "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.3, "via_diameter": 0.8, "via_drill": 0.4},'
+            ' {"name": "Power", "clearance": 0.3, "track_width": 1.0, "via_diameter": 1.0, "via_drill": 0.6}],\n'
+            '    "netclass_assignments": {"GND": "Power", "VBAT": "Power", "BAT_RAW": "Power", "BAT_F": "Power", "BAT_P": "Power", "5V": "Power", "MOTOR_N": "Power", "ST_1A": "Power", "ST_1B": "Power", "ST_2A": "Power", "ST_2B": "Power"}, "meta": {"version": 3}},\n'
+            '  "pcbnew": {"page_layout_descr_file": ""}, "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},\n'
+            '  "sheets": [["' + ROOT_UUID + '", "Root"]], "text_variables": {}\n}\n')
+
+
+# ----------------------------------------------------------------------------
+# BOM and preview
+# ----------------------------------------------------------------------------
+
+def bom_csv(path: Path):
+    with path.open("w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["Ref", "Value", "Footprint", "Description"])
+        for ref, value, kind, _, desc in PARTS:
+            w.writerow([ref, value, kind, desc])
+
+
+def preview_svg(nets, path: Path):
+    x0, y0, x1, y1 = BOARD
+    s = 6  # px per mm
+    W, H = (x1 - x0 + 10) * s, (y1 - y0 + 10) * s
+    ox, oy = (x0 - 5), (y0 - 5)
+    def X(v): return (v - ox) * s
+    def Y(v): return (v - oy) * s
+    out = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" font-family="Helvetica, Arial, sans-serif">',
+           f'<rect width="{W}" height="{H}" fill="#f4f1ea"/>',
+           f'<rect x="{X(x0)}" y="{Y(y0)}" width="{(x1-x0)*s}" height="{(y1-y0)*s}" fill="#2f6b3a" stroke="#111" stroke-width="2"/>']
+    for hx, hy in HOLES:
+        out.append(f'<circle cx="{X(hx)}" cy="{Y(hy)}" r="{1.6*s}" fill="#f4f1ea" stroke="#ccc"/>')
+    for ref, value, kind, pins, _ in PARTS:
+        px, py, _ = PLACE[ref]
+        fx0, fy0, fx1, fy1 = FOOTPRINTS[kind]["outline"]
+        out.append(f'<rect x="{X(px+fx0)}" y="{Y(py+fy0)}" width="{(fx1-fx0)*s}" height="{(fy1-fy0)*s}" fill="none" stroke="#fff" stroke-width="1.2"/>')
+        out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="10" fill="#fff" font-weight="bold">{ref}</text>')
+        for (qx, qy, _d, size, shape), (num, name, net) in zip(FOOTPRINTS[kind]["pads"], pins):
+            col = "#d9b35a" if net else "#999"
+            if shape == "rect":
+                out.append(f'<rect x="{X(px+qx)-size*s/2}" y="{Y(py+qy)-size*s/2}" width="{size*s}" height="{size*s}" fill="{col}"/>')
+            else:
+                out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
+            out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
+    out.append(f'<text x="{X(x0+2)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · placed, unrouted</text>')
+    out.append('</svg>')
+    path.write_text("\n".join(out))
+
+
+def main():
+    nets = collect_nets()
+    (HERE / f"{NAME}.kicad_pro").write_text(project())
+    (HERE / f"{NAME}.kicad_sch").write_text(schematic(nets))
+    (HERE / f"{NAME}.kicad_pcb").write_text(pcb(nets))
+    bom_csv(HERE / f"{NAME}_bom.csv")
+    preview_svg(nets, HERE / f"{NAME}_placement.svg")
+    print(f"wrote {NAME}.kicad_pro/.kicad_sch/.kicad_pcb, {NAME}_bom.csv, {NAME}_placement.svg "
+          f"({len(PARTS)} parts, {len(nets)} nets)")
+
+
+if __name__ == "__main__":
+    main()

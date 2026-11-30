@@ -1,0 +1,10 @@
+{
+  "board": {"design_settings": {"defaults": {}, "rules": {"min_clearance": 0.2, "min_track_width": 0.25, "min_via_diameter": 0.6, "min_via_annular_width": 0.15}},
+    "layer_presets": [], "viewports": []},
+  "boards": [], "cvpcb": {"equivalence_files": []}, "libraries": {"pinned_footprint_libs": [], "pinned_symbol_libs": []},
+  "meta": {"filename": "afd_controller.kicad_pro", "version": 1},
+  "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.3, "via_diameter": 0.8, "via_drill": 0.4}, {"name": "Power", "clearance": 0.3, "track_width": 1.0, "via_diameter": 1.0, "via_drill": 0.6}],
+    "netclass_assignments": {"GND": "Power", "VBAT": "Power", "BAT_RAW": "Power", "BAT_F": "Power", "BAT_P": "Power", "5V": "Power", "MOTOR_N": "Power", "ST_1A": "Power", "ST_1B": "Power", "ST_2A": "Power", "ST_2B": "Power"}, "meta": {"version": 3}},
+  "pcbnew": {"page_layout_descr_file": ""}, "schematic": {"legacy_lib_dir": "", "legacy_lib_list": []},
+  "sheets": [["a0b1c2d3-0000-4000-8000-000000000afd", "Root"]], "text_variables": {}
+}
