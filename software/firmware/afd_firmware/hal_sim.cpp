@@ -9,12 +9,15 @@
 namespace {
   const float HOPPER_TARE_G = 900.0f;   // the empty funnel itself; what the load cell sees with no food
   float    hopperGrams   = 3600.0f;
+  float    bowlGrams     = 0.0f;     // feed sitting in the bowl, waiting for the disc
+  float    bowlTare      = 0.0f;
   float    tareOffset    = HOPPER_TARE_G;   // factory-tared against the empty hopper
   float    batteryVolts  = 7.9f;
   long     stepPosition  = 0;        // steps from the home mark
   uint32_t lastTickMs    = 0;
   bool     jamArmed      = false;    // set true via Serial 'j' to test fault handling
-  const float LEAK_G_PER_S = 4.0f;   // feed leaving while the valve is open and the disc turns
+  const float THROW_G_PER_S = 20.0f; // how fast the spinning disc empties the bowl
+  bool     wasOpen       = false;
   const float NOISE_G      = 0.12f;  // HX711 rms noise, 10 kg cell
 
   float noise() { return ((random(-1000, 1001)) / 1000.0f) * NOISE_G * 1.7f; }
@@ -31,6 +34,9 @@ bool hal_isSimulated() { return true; }
 float hal_readGrams() { return HOPPER_TARE_G + hopperGrams - tareOffset + noise(); }
 // Zeroes on whatever is on the cell right now, like the real HX711.
 void  hal_tare()      { tareOffset = HOPPER_TARE_G + hopperGrams; }
+
+float hal_readBowlGrams() { return bowlGrams - bowlTare + noise() * 0.1f; }   // 1 kg cell: ~10x finer
+void  hal_tareBowl()      { bowlTare = bowlGrams; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
 
@@ -58,8 +64,14 @@ void hal_tick(uint32_t nowMs, bool valveOpen, uint8_t motorDuty) {
   float dt = (nowMs - lastTickMs) / 1000.0f;
   lastTickMs = nowMs;
 
-  if (valveOpen && motorDuty > 0 && hopperGrams > 0)
-    hopperGrams = max(0.0f, hopperGrams - LEAK_G_PER_S * dt);
+  // Valve opens: the pockets drop one portion (+/- 6 %) from the hopper into the bowl.
+  // Disc running: it throws what is in the bowl.
+  if (valveOpen && !wasOpen) {
+    float moved = min(hopperGrams, PORTION_GRAMS_NOMINAL * (1.0f + random(-60, 61) / 1000.0f));
+    hopperGrams -= moved; bowlGrams += moved;
+  }
+  wasOpen = valveOpen;
+  if (motorDuty > 0) bowlGrams = max(0.0f, bowlGrams - THROW_G_PER_S * dt);
 
   // 7 days full-to-empty at idle; motors multiply the drain while running
   float drain = (8.4f - 6.0f) / (7.0f * 86400.0f) * dt * (motorDuty > 0 ? 40 : 1);

@@ -20,19 +20,20 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 OUT = Path(__file__).resolve().parent / "output"
 
 DOC_NO = "AFD-001"
-REV = "B"
-DATE = "2026-11-09"
+REV = "C"
+DATE = "2026-12-01"
 AUTHOR = "Lorenzo"
 TITLE = "Automated Food Dispenser"
 
 REVISIONS = [
     ["A", "2026-09-28", "Initial release: full component list for prototype build", AUTHOR],
-    ["B", DATE, "Model findings: 10 kg load cell; NEMA 17 option for the valve; fixed lower valve plate; "
+    ["B", "2026-11-09", "Model findings: 10 kg load cell; NEMA 17 option for the valve; fixed lower valve plate; "
                 "anti-rotation suspension; two-cell battery with buck regulator", AUTHOR],
+    ["C", DATE, "Second scale: 1 kg load cell LC2 and HX711 U7 under the bowl to weigh each portion", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
-         "anti-rotation suspension, a hopper weighed by a load cell, a rotary pocket valve "
+         "anti-rotation suspension, a hopper and a portion bowl each weighed by a load cell, a rotary pocket valve "
          "(rotor between a fixed upper and lower plate), and a curved-vane scatter disc. "
          "Fasteners and consumables are listed at category level; quantities marked "
          "\"per design\" are finalized from the CAD assembly. Prices are to be filled in from quotes.")
@@ -67,7 +68,9 @@ SECTIONS = [
     ]),
     ("5. Sensing", [
         ["5.1", "Load cell", "Bar type, 10 kg, 4-wire; a full hopper weighs about 5 kg", "1", "LC1"],
-        ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply", "1", "U5"],
+        ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply (hopper scale)", "1", "U5"],
+        ["5.3", "Load cell", "Bar type, 1 kg, 4-wire; under the bowl at the funnel outlet, weighs each portion", "1", "LC2"],
+        ["5.4", "Load cell amplifier", "HX711 module, 3.3 V supply (bowl scale)", "1", "U7"],
     ]),
     ("6. Rigging & suspension", [
         ["6.1", "Suspension lines", "Three braided nylon lines to separate anchors (resists counter-rotation)", "3", "-"],

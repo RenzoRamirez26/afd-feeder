@@ -84,8 +84,9 @@ PANELS = [
         (134, "· keeps time without WiFi", "m")]),
     ("sensing", 330, 410, 230, 100, "SENSING", [
         (42, "LC1 load cell (under hopper)", "n"),
-        (58, "U5 HX711 amplifier", "n"),
-        (80, "→ hopper fill level %", "s")]),
+        (58, "LC2 load cell (under bowl)", "n"),
+        (74, "U5 / U7 HX711 amplifiers", "n"),
+        (90, "→ fill level % · portion g", "s")]),
     ("storage", 660, 140, 240, 80, "STORAGE", [
         (42, "10.1 hopper (food reservoir)", "n"),
         (60, "weighed by LC1", "s")]),
@@ -134,7 +135,7 @@ LABELS = [
     ("STEP / DIR", 568, 274, "fg", "start"),
     ("home (S1)", 568, 324, "fg", "start"),
     ("PWM", 566, 350, "fg", "start"),
-    ("fill level", 452, 395, "fg", "start"),
+    ("weights", 452, 395, "fg", "start"),
     ("food", 788, 238, "food", "start"),
     ("one portion", 788, 378, "food", "start"),
     ("scattered feed", 788, 545, "food", "start"),

@@ -48,8 +48,9 @@
 <rect x="330" y="410" width="230" height="100" rx="6" fill="#ffffff" stroke="#c7d0ce" stroke-width="1.2"/>
 <text x="342" y="430" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9" font-weight="normal" fill="#2c5f7c" text-anchor="start" letter-spacing="0.08em">SENSING</text>
 <text x="342" y="452" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="normal" fill="#1a2430" text-anchor="start">LC1 load cell (under hopper)</text>
-<text x="342" y="468" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="normal" fill="#1a2430" text-anchor="start">U5 HX711 amplifier</text>
-<text x="342" y="490" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#5b6b78" text-anchor="start">→ hopper fill level %</text>
+<text x="342" y="468" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="normal" fill="#1a2430" text-anchor="start">LC2 load cell (under bowl)</text>
+<text x="342" y="484" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="normal" fill="#1a2430" text-anchor="start">U5 / U7 HX711 amplifiers</text>
+<text x="342" y="500" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#5b6b78" text-anchor="start">→ fill level % · portion g</text>
 <rect x="660" y="140" width="240" height="80" rx="6" fill="#ffffff" stroke="#c7d0ce" stroke-width="1.2"/>
 <text x="672" y="160" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9" font-weight="normal" fill="#2c5f7c" text-anchor="start" letter-spacing="0.08em">STORAGE</text>
 <text x="672" y="182" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="9.5" font-weight="normal" fill="#1a2430" text-anchor="start">10.1 hopper (food reservoir)</text>
@@ -89,7 +90,7 @@
 <text x="568" y="274" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#1a2430" text-anchor="start">STEP / DIR</text>
 <text x="568" y="324" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#1a2430" text-anchor="start">home (S1)</text>
 <text x="566" y="350" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#1a2430" text-anchor="start">PWM</text>
-<text x="452" y="395" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#1a2430" text-anchor="start">fill level</text>
+<text x="452" y="395" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#1a2430" text-anchor="start">weights</text>
 <text x="788" y="238" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#b8791f" text-anchor="start">food</text>
 <text x="788" y="378" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#b8791f" text-anchor="start">one portion</text>
 <text x="788" y="545" font-family="'IBM Plex Mono', Consolas, 'DejaVu Sans Mono', monospace" font-size="8.5" font-weight="normal" fill="#b8791f" text-anchor="start">scattered feed</text>

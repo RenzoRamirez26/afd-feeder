@@ -46,7 +46,9 @@ struct ScheduleEntry { uint8_t hour, minute; bool enabled; };
 ScheduleEntry schedule[MAX_SCHEDULE];
 int           scheduleCount = 0;
 
-enum Phase { IDLE, OPEN_VALVE, SPIN_UP, SCATTER, CLOSE_VALVE, HOME, SPIN_DOWN, SETTLE, WEIGH };
+// Order: drop one portion into the still bowl, weigh it, then spin the disc to throw it.
+enum Phase { IDLE, OPEN_VALVE, CLOSE_VALVE, HOME, SETTLE_PORTION, WEIGH_PORTION,
+             SPIN_UP, SCATTER, SPIN_DOWN, SETTLE, WEIGH };
 Phase     phase        = IDLE;
 uint32_t  phaseStart   = 0;
 long      stepsLeft    = 0;
@@ -57,6 +59,8 @@ bool      valveOpen    = false;
 time_t    lastDispense = 0;
 float     lastPortion  = NAN;
 float     gramsBefore  = NAN;
+float     bowlBefore   = NAN;   // bowl reading just before the drop (should be about 0)
+float     lastBowl     = NAN;
 float     lastGrams    = NAN;
 String    lastError;
 int       lastMinuteChecked = -1;
@@ -86,8 +90,9 @@ void historyPush() {
 
 const char *phaseName(Phase p) {
   switch (p) {
-    case OPEN_VALVE: return "open valve"; case SPIN_UP: return "spin up"; case SCATTER: return "scatter";
-    case CLOSE_VALVE: return "close valve"; case HOME: return "home"; case SPIN_DOWN: return "spin down";
+    case OPEN_VALVE: return "open valve"; case CLOSE_VALVE: return "close valve"; case HOME: return "home";
+    case SETTLE_PORTION: return "settle"; case WEIGH_PORTION: return "weigh portion";
+    case SPIN_UP: return "spin up"; case SCATTER: return "scatter"; case SPIN_DOWN: return "spin down";
     case SETTLE: return "settle"; case WEIGH: return "weigh"; default: return "";
   }
 }
@@ -162,6 +167,7 @@ bool startDispense(const char *source, String &err) {
   if (!isNaNf(lastGrams) && lastGrams < PORTION_GRAMS_NOMINAL) { err = "hopper empty"; return false; }
   lastError = "";
   gramsBefore = hal_readGrams();
+  bowlBefore  = hal_readBowlGrams();
   phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = STEPS_PER_INDEX;
   historyPush();                                   // level just before the portion leaves
   Serial.printf("[cycle] start (%s)\n", source);
@@ -189,9 +195,37 @@ void runCycle() {
   switch (phase) {
     case IDLE: break;
 
-    case OPEN_VALVE:                       // rotate one index: pockets move from under the outlets to over the drops
-      if (stepIfDue(+1)) { valveOpen = true; phase = SPIN_UP; phaseStart = now; }
+    case OPEN_VALVE:                       // rotate one index: pockets move over the drops; feed falls into the bowl
+      if (stepIfDue(+1)) { valveOpen = true; phase = CLOSE_VALVE; phaseStart = now; stepsLeft = STEPS_PER_INDEX; }
       break;
+
+    case CLOSE_VALVE:                      // next index brings fresh pockets under the outlets, closed below
+      if (stepIfDue(+1)) { valveOpen = false; phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_REV; }
+      break;
+
+    case HOME:                             // creep until S1 sees the magnet; this corrects any lost steps
+      if (hal_homeSensed()) { hal_stepperRelease(); phase = SETTLE_PORTION; phaseStart = now; break; }
+      stepIfDue(+1);
+      if (dt > HOME_TIMEOUT_MS) abortCycle("valve did not reach home within 5 s (jam?)");
+      break;
+
+    case SETTLE_PORTION:                   // let the bowl stop swinging before weighing the portion
+      if (dt >= SETTLE_MS) { phase = WEIGH_PORTION; phaseStart = now; }
+      break;
+
+    case WEIGH_PORTION: {                  // the bowl scale (U7) says how much actually dropped
+      float b = hal_readBowlGrams();
+      lastBowl = b;
+      if (!isNaNf(b) && !isNaNf(bowlBefore)) {
+        lastPortion = b - bowlBefore;
+        if (lastPortion < PORTION_MIN_GRAMS) {
+          abortCycle("no feed reached the bowl (hopper empty or feed bridged?)");
+          break;
+        }
+      }                                    // bowl scale missing: carry on, the hopper difference is the fallback
+      phase = SPIN_UP; phaseStart = now;
+      break;
+    }
 
     case SPIN_UP: {                        // ramp so the suspended unit doesn't jerk
       motorDuty = (uint8_t)min<uint32_t>(MOTOR_DUTY_MAX, (uint32_t)MOTOR_DUTY_MAX * dt / MOTOR_RAMP_MS);
@@ -201,17 +235,7 @@ void runCycle() {
     }
 
     case SCATTER:
-      if (dt >= MOTOR_RUN_MS) { phase = CLOSE_VALVE; phaseStart = now; stepsLeft = STEPS_PER_INDEX; }
-      break;
-
-    case CLOSE_VALVE:                      // next index brings fresh pockets under the outlets, closed below
-      if (stepIfDue(+1)) { valveOpen = false; phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_REV; }
-      break;
-
-    case HOME:                             // creep until S1 sees the magnet; this corrects any lost steps
-      if (hal_homeSensed()) { hal_stepperRelease(); phase = SPIN_DOWN; phaseStart = now; break; }
-      stepIfDue(+1);
-      if (dt > HOME_TIMEOUT_MS) abortCycle("valve did not reach home within 5 s (jam?)");
+      if (dt >= MOTOR_RUN_MS) { phase = SPIN_DOWN; phaseStart = now; }
       break;
 
     case SPIN_DOWN:
@@ -225,8 +249,12 @@ void runCycle() {
 
     case WEIGH: {
       float after = hal_readGrams();
-      if (!isNaNf(after) && !isNaNf(gramsBefore)) lastPortion = gramsBefore - after;
-      lastGrams = after; lastDispense = time(nullptr); phase = IDLE;
+      float left  = hal_readBowlGrams();   // should be back near zero: the disc threw it all
+      bool bowlOk = !isNaNf(lastBowl) && !isNaNf(bowlBefore);
+      if (!bowlOk && !isNaNf(after) && !isNaNf(gramsBefore)) lastPortion = gramsBefore - after;
+      if (!isNaNf(left) && !isNaNf(bowlBefore) && left - bowlBefore > BOWL_EMPTY_GRAMS)
+        lastError = "feed left in the bowl after scattering (" + String(left - bowlBefore, 1) + " g)";
+      lastGrams = after; lastBowl = left; lastDispense = time(nullptr); phase = IDLE;
       historyPush();                                   // the drop shows as a clean step
       Serial.printf("[cycle] done: %.1f g dispensed, %.0f g left\n", lastPortion, after);
       break;
@@ -282,6 +310,9 @@ void handleStatus() {
   doc["hopperGrams"]  = isNaNf(lastGrams) ? 0 : lastGrams;
   doc["levelPct"]     = isNaNf(lastGrams) ? 0 : constrain(lastGrams / HOPPER_FULL_GRAMS * 100.0f, 0.0f, 100.0f);
   doc["portionGrams"] = isNaNf(lastPortion) ? PORTION_GRAMS_NOMINAL : lastPortion;
+  if (phase == IDLE) lastBowl = hal_readBowlGrams();
+  if (isNaNf(lastBowl)) doc["bowlGrams"] = (const char *)nullptr;   // bowl scale not answering
+  else                 doc["bowlGrams"] = lastBowl;
   doc["lastDispense"] = lastDispense ? isoTime(lastDispense) : (const char *)nullptr;
   time_t nx = nextScheduled();
   doc["nextDispense"] = nx ? isoTime(nx) : (const char *)nullptr;

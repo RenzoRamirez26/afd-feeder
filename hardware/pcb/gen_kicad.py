@@ -10,7 +10,8 @@ Hall pull-up, bulk caps, screw terminals) are on the board. Everything is
 through-hole so it can be hand-soldered.
 
 Reference designators follow the BOM (AFD-001) and the architecture diagram (AFD-002):
-U1 ESP32, U2 DS3231, U4 buck, U5 HX711; the stepper driver is U6 (new). The BOM's
+U1 ESP32, U2 DS3231, U4 buck, U5 HX711 (hopper); the stepper driver is U6 and the second
+HX711 (bowl) is U7, both new. The BOM's
 "D1 motor driver" is Q1 here and "D2 stepper driver" is U6; U3 (charge/protect) lives in the
 battery pack, not on this board.
 
@@ -47,7 +48,7 @@ def U() -> str:
 
 ESP32_PINS = [  # DOIT ESP32 DevKit V1, 30 pins. Row A = pins 1-15, row B = 16-30
     ("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "D15", None), ("4", "D2", None),
-    ("5", "D4", None), ("6", "RX2", None), ("7", "TX2", None), ("8", "D5", None),
+    ("5", "D4", None), ("6", "RX2", "HX2_DT"), ("7", "TX2", "HX2_SCK"), ("8", "D5", None),
     ("9", "D18", None), ("10", "D19", None), ("11", "D21", "SDA"), ("12", "RX0", None),
     ("13", "TX0", None), ("14", "D22", "SCL"), ("15", "D23", None),
     ("16", "VIN", "5V"), ("17", "GND", "GND"), ("18", "D13", "HALL"), ("19", "D12", None),
@@ -79,7 +80,10 @@ PARTS = [
      "6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"),
     ("U5", "HX711 module (MCU side)", "hdr1x4",
      [("1", "GND", "GND"), ("2", "DT", "HX_DT"), ("3", "SCK", "HX_SCK"), ("4", "VCC", "3V3")],
-     "Load-cell amplifier. Load cell wires (E+ E- A- A+) go to the module's other edge"),
+     "Hopper scale amplifier (LC1, 10 kg). Load cell wires (E+ E- A- A+) go to the module's other edge"),
+    ("U7", "HX711 module (MCU side)", "hdr1x4",
+     [("1", "GND", "GND"), ("2", "DT", "HX2_DT"), ("3", "SCK", "HX2_SCK"), ("4", "VCC", "3V3")],
+     "Bowl scale amplifier (LC2, 1 kg). Weighs each portion; load cell wires go to the module's other edge"),
     ("Q1", "IRLZ44N", "to220",
      [("1", "G", "Q1_GATE"), ("2", "D", "MOTOR_N"), ("3", "S", "GND")],
      "Logic-level N-MOSFET, low-side switch for the disc gear motor"),
@@ -187,6 +191,7 @@ PLACE = {  # ref: (x, y, rotation)
     "J3": (96.0, 44.0, 0),
     "C1": (72.0, 54.0, 0),
     "U5": (96.0, 54.0, 0),
+    "U7": (108.0, 54.0, 0),      # second HX711 beside the first
     "U2": (96.0, 62.0, 0),
     "J5": (96.0, 70.0, 0),
     "J4": (96.0, 78.0, 0),
@@ -308,7 +313,8 @@ def schematic(nets):
         'Power: J1 2S pack -> F1 3A -> Q2 reverse protection -> SW1 -> VBAT (6.0-8.4 V)',
         'VBAT feeds U6 VMOT, J2 disc motor (via Q1 low-side), U4 buck -> 5V -> U1 VIN; U1 makes 3V3',
         'Stepper driver U6: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
-        'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 VBAT=34 SDA=21 SCL=22',
+        'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 HX2_DT=16 HX2_SCK=17 VBAT=34 SDA=21 SCL=22',
+        'Two scales: U5 weighs the hopper (LC1, 10 kg), U7 weighs the bowl under the funnel (LC2, 1 kg)',
     ]
     text = "\n".join(f'  (text "{t}" (exclude_from_sim no) (at 40 {200 + 5 * i} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid "{U()}"))'
                      for i, t in enumerate(notes))
@@ -448,7 +454,7 @@ def preview_svg(nets, path: Path):
 
 LABELS = {  # short names for the labelled preview
     "U1": "ESP32 DevKit V1", "U6": "TMC2208", "U2": "DS3231 clock", "U4": "5 V buck",
-    "U5": "HX711 load-cell amp", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
+    "U5": "HX711 hopper", "U7": "HX711 bowl", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
     "D1": "1N5822 flyback", "F1": "3 A fuse", "SW1": "power switch", "R1": "100k", "R2": "33k",
     "R3": "100R gate", "R4": "100k pull-down", "R5": "10k Hall pull-up", "C1": "100uF", "C2": "100uF",
     "C3": "10uF", "C4": "100nF", "C5": "100nF", "J1": "battery 2S", "J2": "disc motor",

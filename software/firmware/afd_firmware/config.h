@@ -13,8 +13,10 @@
 #define PIN_STEPPER_IN3   14
 #define PIN_STEPPER_IN4   12
 #define PIN_HOME_SENSOR   13   // S1 Hall switch, open collector, pulled up (active LOW)
-#define PIN_HX711_DOUT    32   // U5
+#define PIN_HX711_DOUT    32   // U5, hopper scale (LC1, 10 kg)
 #define PIN_HX711_SCK     33
+#define PIN_HX711B_DOUT   16   // U7, bowl scale (LC2, 1 kg) under the funnel outlet
+#define PIN_HX711B_SCK    17
 #define PIN_BATTERY_ADC   34   // through a 100k / 33k divider
 
 // ---- feeder constants ----------------------------------------------------
@@ -29,6 +31,8 @@
 #define MOTOR_RUN_MS        3000
 #define SETTLE_MS           2000     // let the swing die down before weighing
 #define LOADCELL_SAMPLES    16
+#define PORTION_MIN_GRAMS   (PORTION_GRAMS_NOMINAL * 0.5f)  // less than this in the bowl = feed did not drop
+#define BOWL_EMPTY_GRAMS    1.0f     // after scattering the bowl should read within this of zero
 
 #define BATTERY_DIVIDER     (133.0f / 33.0f)
 #define BATTERY_LOW_VOLTS   6.6f     // 3.3 V per cell on a 2S pack

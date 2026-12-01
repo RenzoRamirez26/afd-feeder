@@ -57,8 +57,12 @@ HISTORY_MAX = 1440          # 24 h of one-minute samples, same as the firmware's
 HISTORY_INTERVAL_S = 60     # seconds of feeder time between samples
 
 # Dispense state machine timing, in seconds of feeder time.
-PHASES = [("open valve", 0.6), ("spin up", 1.5), ("scatter", 3.0),
-          ("close valve", 0.6), ("home", 0.8), ("settle", 2.0), ("weigh", 1.0)]
+# Same order as the firmware: drop one portion into the still bowl, weigh it on the
+# bowl scale, then spin the disc to throw it, then weigh the hopper.
+PHASES = [("open valve", 0.6), ("close valve", 0.6), ("home", 0.8), ("settle", 2.0),
+          ("weigh portion", 0.5), ("spin up", 1.5), ("scatter", 3.0), ("spin down", 0.2),
+          ("settle", 2.0), ("weigh", 1.0)]
+BOWL_NOISE_G = 0.012        # HX711 rms noise on the 1 kg bowl cell
 
 
 class Feeder:
@@ -71,6 +75,8 @@ class Feeder:
         self.t0_wall = time.time()
         self.t0_feeder = datetime.now()
         self.grams = 3600.0
+        self.bowl = 0.0                    # feed sitting in the bowl, waiting for the disc
+        self.last_portion = PORTION_G
         self.tare_offset = HOPPER_TARE_G   # factory-tared against the empty hopper
         self.battery = 7.9
         self.last_dispense = None
@@ -242,9 +248,14 @@ class Feeder:
                         self.last_error = "valve did not reach home within 5 s (jam?)"
                         print(f"[{now:%H:%M:%S}] FAULT: {self.last_error}")
                         continue
-                    if self.phase == "scatter":
-                        portion = PORTION_G * (1 + random.uniform(-PORTION_SCATTER, PORTION_SCATTER))
-                        self.grams = max(0.0, self.grams - portion)
+                    if self.phase == "open valve":      # pockets drop one portion into the bowl
+                        portion = min(self.grams, PORTION_G * (1 + random.uniform(-PORTION_SCATTER, PORTION_SCATTER)))
+                        self.grams -= portion
+                        self.bowl += portion
+                    if self.phase == "weigh portion":
+                        self.last_portion = round(self.bowl, 1)
+                    if self.phase == "scatter":         # the disc throws what is in the bowl
+                        self.bowl = 0.0
                     self.phase_index += 1
                     if self.phase_index >= len(PHASES):
                         self.dispensing = False
@@ -266,7 +277,8 @@ class Feeder:
                 "time": self.now().isoformat(timespec="seconds"),
                 "levelPct": max(0.0, min(100.0, reading / HOPPER_FULL_G * 100)),
                 "hopperGrams": round(reading, 1),
-                "portionGrams": PORTION_G,
+                "portionGrams": self.last_portion,
+                "bowlGrams": round(self.bowl + random.gauss(0, BOWL_NOISE_G), 2),
                 "lastDispense": self.last_dispense.isoformat(timespec="seconds") if self.last_dispense else None,
                 "nextDispense": nxt.isoformat(timespec="seconds") if nxt else None,
                 "battery": round(self.battery, 2),

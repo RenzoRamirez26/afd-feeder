@@ -8,9 +8,12 @@
 void  hal_begin();
 bool  hal_isSimulated();
 
-// Load cell
-float hal_readGrams();          // tared, averaged reading
+// Load cells. Two scales: the hopper (how much food is left) and the bowl under
+// the funnel outlet (how much food one portion actually was).
+float hal_readGrams();          // hopper: tared, averaged reading
 void  hal_tare();
+float hal_readBowlGrams();      // bowl: tared, averaged reading; NAN if the HX711 is not answering
+void  hal_tareBowl();
 
 // Scatter disc motor
 void  hal_motorSetDuty(uint8_t percent);   // 0..100

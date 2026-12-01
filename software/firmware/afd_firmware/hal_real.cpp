@@ -10,13 +10,15 @@
 #include <Wire.h>
 
 namespace {
-  HX711       scale;
+  HX711       scale;       // U5: hopper, LC1 10 kg
+  HX711       bowl;        // U7: bowl,   LC2 1 kg
   RTC_DS3231  rtc;
   bool        rtcOk = false;
 
   // Calibration: tare with the hopper empty, then put a known mass on and set
   // SCALE_FACTOR = raw counts per gram. Replace these after the bench test.
   const float SCALE_FACTOR = 215.0f;   // model estimate for a 10 kg cell; measure it
+  const float BOWL_SCALE_FACTOR = 2150.0f;   // a 1 kg cell gives about 10x the counts per gram; measure it
 
   // 28BYJ-48 half-step sequence
   const uint8_t SEQ[8][4] = {
@@ -45,6 +47,8 @@ void hal_begin() {
 
   scale.begin(PIN_HX711_DOUT, PIN_HX711_SCK);
   scale.set_scale(SCALE_FACTOR);
+  bowl.begin(PIN_HX711B_DOUT, PIN_HX711B_SCK);
+  bowl.set_scale(BOWL_SCALE_FACTOR);
   // No tare here: the stored tare should survive a reboot. Call hal_tare() from the dashboard.
 
   Wire.begin();
@@ -60,6 +64,12 @@ float hal_readGrams() {
   return scale.get_units(LOADCELL_SAMPLES);     // library averages N raw reads
 }
 void hal_tare() { scale.tare(LOADCELL_SAMPLES); }
+
+float hal_readBowlGrams() {
+  if (!bowl.wait_ready_timeout(200)) return NAN;
+  return bowl.get_units(LOADCELL_SAMPLES);
+}
+void hal_tareBowl() { bowl.tare(LOADCELL_SAMPLES); }
 
 void hal_motorSetDuty(uint8_t percent) {
   if (percent > 100) percent = 100;

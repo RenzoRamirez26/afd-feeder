@@ -42,7 +42,7 @@ Senior Design · Electrical Engineering · Fall 2026
 
 The tank is 3 ft across and 4.5 ft tall, so a feeder that drops food in one spot starves the fish at the far wall. This one:
 
-1. **Weighs the hopper** with a 10 kg bar load cell (HX711) so the phone always knows how much food is left.
+1. **Weighs twice.** A 10 kg bar load cell under the hopper tells the phone how much food is left; a 1 kg cell under the bowl at the funnel outlet weighs every portion before it is thrown (one HX711 each).
 2. **Meters a fixed portion** with a rotary pocket valve: a stepper indexes a rotor plate over a fixed lower plate, and every index releases the same volume of pellets.
 3. **Scatters the portion** with a vaned spinning disc driven by a DC gear motor, speed-capped so pellets land on the water, not on the floor.
 4. **Runs the schedule** on an ESP32 with a DS3231 clock, battery-powered, and **serves a phone dashboard** over Wi-Fi.
@@ -139,7 +139,7 @@ touches it. Change dashboard, simulator and firmware together, in one commit.
 
 ## Bill of materials
 
-AFD-001 Rev B. Headline parts: ESP32 DevKit, DS3231 RTC, 10 kg bar load cell + HX711, NEMA 17 stepper
+AFD-001 Rev C. Headline parts: ESP32 DevKit, DS3231 RTC, 10 kg + 1 kg bar load cells with two HX711s, NEMA 17 stepper
 (or 28BYJ-48, pending torque test) with TMC2208 StepStick driver (A4988 needs ≥ 8 V; the 2S pack is 6.0–8.4 V) and A3144 home sensor, DC gear motor + MOSFET
 driver, 2S 18650 pack with BMS and buck converter, three-line suspension, seven PETG printed parts.
 
@@ -156,7 +156,7 @@ byte-for-byte).
 
 <p align="center">
   <img src="hardware/pcb/afd_controller_placement.svg" alt="Controller carrier PCB, Rev A placement" width="720"><br>
-  <sub>Rev A · 100 × 80 mm · 2 layers · 27 parts, 26 nets · placed and netted, <b>unrouted</b></sub>
+  <sub>Rev A · 100 × 80 mm · 2 layers · 28 parts, 28 nets · placed and netted, <b>unrouted</b></sub>
 </p>
 
 | Block | Parts on the board |
@@ -164,7 +164,7 @@ byte-for-byte).
 | Power | J1 2S pack → F1 3 A fuse → Q2 P-MOSFET reverse protection → SW1 → VBAT; MP1584 buck → 5 V → DevKit VIN; 100k/33k divider → GPIO34 |
 | Disc motor | IRLZ44N low-side switch on GPIO25, gate resistor + pull-down, 1N5822 flyback, screw terminal |
 | Valve stepper | StepStick socket (TMC2208; A4988/DRV8825 fit but need VMOT ≥ 8 V), STEP/DIR/EN on GPIO 26/27/14, microstep jumpers, JST header |
-| Sensing & time | HX711 socket (GPIO 32/33), DS3231 socket (I2C 21/22), Hall header with 10k pull-up (GPIO13), spare I2C header |
+| Sensing & time | two HX711 sockets: hopper (GPIO 32/33) and bowl (GPIO 16/17), DS3231 socket (I2C 21/22), Hall header with 10k pull-up (GPIO13), spare I2C header |
 
 Pin map, wiring, the firmware changes it needs (STEP/DIR instead of the ULN2003 four-phase drive) and the
 steps to route it and plot Gerbers are in [`hardware/pcb/README.md`](hardware/pcb/README.md).

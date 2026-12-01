@@ -22,7 +22,7 @@ API_PATHS = ["/api/status", "/api/dispense", "/api/schedule", "/api/tare",
 
 STATUS_FIELDS = {
     "sim": bool, "time": str, "levelPct": (int, float), "hopperGrams": (int, float),
-    "portionGrams": (int, float), "lastDispense": (str, type(None)),
+    "portionGrams": (int, float), "bowlGrams": (int, float, type(None)), "lastDispense": (str, type(None)),
     "nextDispense": (str, type(None)), "battery": (int, float), "batteryLow": bool,
     "rtcSynced": bool, "dispensing": bool, "phase": (str, type(None)),
     "lastError": (str, type(None)), "schedule": list,
@@ -90,11 +90,14 @@ def test_dispense_is_rejected_while_busy_and_lowers_the_hopper(sim):
     assert code == 200 and r["ok"]
     code, r = call(sim, "/api/dispense", "POST")
     assert code == 409 and not r["ok"] and r["error"]
-    time.sleep(1.5)  # 9.5 s cycle at 20x
+    time.sleep(1.5)  # 12.2 s cycle at 20x
     s = call(sim, "/api/status")[1]
     assert not s["dispensing"]
     assert s["lastDispense"] is not None
     assert s["hopperGrams"] < before - 5
+    # the bowl scale weighed the portion (12.2 g +/- 6 %), and the disc threw all of it
+    assert 11.4 <= s["portionGrams"] <= 13.0
+    assert abs(s["bowlGrams"]) < 0.5
 
 
 def test_jam_produces_a_fault_and_clears_busy(sim):
