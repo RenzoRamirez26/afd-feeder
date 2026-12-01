@@ -34,3 +34,22 @@ and commit them. `scripts/output/` itself is ignored by git.
 - Motor mounts for the chosen valve motor (NEMA 17 or 28BYJ-48)
 - Load cell mount in the suspension load path
 - Split lines and alignment features for the 350 mm parts (printer bed is 220 to 256 mm)
+
+## Metering section, large rotor set (`cad/metering/large_set.py`)
+
+For 3/16" to 9/32" AquaMax pellets (Pond Fish 4000, Sport Fish 600). Built with the text-to-cad `cad` tool
+(build123d): `cad run cad/metering/large_set.py`. STEP and STL files are in `cad/exports/metering/`.
+
+| Part | Size | Notes |
+|---|---|---|
+| `rotor` | Ø190 × 90 mm | 6 through-pockets of about 310 cm³ (≈125 g at 0.45 g/cm³, 90 % fill). 8 mm D bore, no set screw: the D-flat drives it and it lifts straight off for a rotor swap. One 6 × 3 mm magnet per spoke. Exported cap-down, as it prints |
+| `housing` | Ø196 × 96 mm | Floor with the outlet port (48°, r 48–92 mm), a 0.3 mm recess for 3M 5423 UHMW tape, the gearbox mount, 4 lid lugs with glued M3 inserts, and the Hall sensor pocket (TO-92, 1 mm of wall to the rotor) |
+| `top_plate` | Ø196 × 5 mm | Inlet port opposite the outlet; two bosses with glued M3 inserts for the flap clamp at the inlet's exit edge |
+| `flap_clamp` | 40 × 10 × 4 mm | Clamps a 1.5 mm TPU or rubber strip that pushes pellets back into the pocket instead of letting the spoke cut them |
+
+Checks run: SLA print check (Form 3L volume 335 × 200 × 300) and FDM/PETG (Ultimaker 215 × 215 × 300) pass;
+no interference between rotor, housing and lid. Resin use is about 0.88 L for the set, so PETG on the Ultimaker is
+the cheaper first print.
+
+**Measure before printing:** the gearbox face (assumed 22 mm pilot, 4 × M3 on a 28 mm circle; the product page does not
+give it) and the D-flat depth (assumed 0.5 mm). Both are named constants at the top of the script.
