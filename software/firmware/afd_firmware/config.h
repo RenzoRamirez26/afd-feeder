@@ -23,15 +23,18 @@
 #define PORTION_GRAMS_NOMINAL 12.2f  // one index, for the dashboard; measured value replaces it
 // Valve drive: STEPPERONLINE 17HS15-1684S-PG5 / 17HS19-1684S-PG5, NEMA 17 with a 5.18:1 planetary
 // gearbox, on a TMC2208 in standalone STEP/DIR mode. JP1 (MS1) and JP2 (MS2) both to GND = 8 microsteps.
-// Set the TMC2208 to about 0.8-1.0 A RMS: that stalls the motor before the gearbox's 2 N.m limit.
+// The gearbox drives the rotor's rim through an 18-tooth pinion on a 125-tooth rim gear (6.94:1), so a
+// caught pellet loads the gearbox with only 1/6.94 of the rotor torque. Set the TMC2208 to about 0.8 A RMS.
 #define MOTOR_FULL_STEPS    200
 #define MICROSTEPS          8
-#define STEPS_PER_REV       8288L    // rotor steps per turn: 200 x 8 x 5.18
+#define PINION_TEETH        18
+#define RIM_TEETH           125
+#define STEPS_PER_REV       57556L   // rotor steps per turn: 200 x 8 x 5.18 x 125 / 18
 #define ROTOR_POCKETS       6        // large rotor set (125 g pockets); 8 for the small set (10 g)
 #define STEPS_PER_INDEX     (STEPS_PER_REV / ROTOR_POCKETS)   // one pocket
 #define INDEX_LEAD_STEPS    (STEPS_PER_INDEX * 9 / 10)       // open-loop part; the Hall switch finishes it
 #define HOME_SEARCH_STEPS   (STEPS_PER_INDEX / 4)            // creep this far looking for the next magnet
-#define STEP_INTERVAL_US    600      // ~12 RPM at the rotor, ~62 RPM at the motor
+#define STEP_INTERVAL_US    300      // ~3.5 RPM at the rotor (one pocket in ~2.9 s), ~124 RPM at the motor
 // Jam handling: a pellet caught at a pocket edge. Back the rotor off and try again before giving up.
 #define JAM_RETRIES         3
 #define JAM_BACKOFF_STEPS   (STEPS_PER_REV * 5 / 360)        // 5 degrees of rotor

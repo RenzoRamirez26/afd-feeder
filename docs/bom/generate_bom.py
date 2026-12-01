@@ -30,7 +30,7 @@ REVISIONS = [
     ["B", "2026-11-09", "Model findings: 10 kg load cell; NEMA 17 option for the valve; fixed lower valve plate; "
                 "anti-rotation suspension; two-cell battery with buck regulator", AUTHOR],
     ["C", DATE, "Second scale (1 kg LC2 + HX711 U7) to weigh each portion; geared NEMA 17 (5.18:1) for the valve; "
-                "UHMW plate liner, anti-pinch flap, one magnet per pocket", AUTHOR],
+                "UHMW plate liner, anti-pinch flap, one magnet per pocket; rim-gear drive with 608ZZ bearing and dowel axle", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -62,6 +62,8 @@ SECTIONS = [
         ["3.3", "Home-position sensor", "A3144 Hall switch + 6 x 3 mm N52 magnets, one per rotor pocket (6 large set, 8 small set)", "1 + 14", "S1"],
         ["3.4", "Plate liner", "UHMW-PE film tape (e.g. 3M 5423) on the lower valve plate; halves feed drag, resists wear", "1 roll", "-"],
         ["3.5", "Anti-pinch flap", "Thin TPU or rubber strip at the hopper outlet edge; pushes pellets aside instead of cutting them", "1 per rotor set", "-"],
+        ["3.6", "Rotor bearing and axle", "608ZZ ball bearing (8 x 22 x 7) and 8 x 30 mm steel dowel pin", "1 + 1", "-"],
+        ["3.7", "Drive pinion", "Printed 18-tooth module-1.5 pinion on the gearbox shaft; drives the 125-tooth rim gear (6.94:1)", "1", "-"],
     ]),
     ("4. Power", [
         ["4.1", "Battery", "Two branded 18650 cells (Samsung, LG, Molicel) in series, 7.4 V nominal", "2", "BAT1"],

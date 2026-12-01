@@ -46,7 +46,7 @@ void hal_stepperStep(int8_t dir) {
   if (dir < 0) snagArmed = false;
   long pos = ((stepPosition % STEPS_PER_INDEX) + STEPS_PER_INDEX) % STEPS_PER_INDEX;
   // A jam or snag catches the rotor halfway through an index (not while it sits on a magnet).
-  bool stuck = (jamArmed || snagArmed) && pos > STEPS_PER_INDEX / 2 && pos < STEPS_PER_INDEX - 100;
+  bool stuck = (jamArmed || snagArmed) && pos > STEPS_PER_INDEX / 2 && pos < STEPS_PER_INDEX * 9 / 10;
   if (dir > 0 && stuck) return;
   stepPosition += dir;
 }
@@ -54,8 +54,9 @@ void hal_stepperRelease() {}
 
 bool hal_homeSensed() {
   // One magnet per pocket. The Hall switch sees it over about +/-1.7 degrees of rotor.
+  const long window = STEPS_PER_REV * 17 / 3600;
   long pos = ((stepPosition % STEPS_PER_INDEX) + STEPS_PER_INDEX) % STEPS_PER_INDEX;
-  return pos < 40 || pos > STEPS_PER_INDEX - 40;
+  return pos < window || pos > STEPS_PER_INDEX - window;
 }
 
 float hal_batteryVolts() { return batteryVolts; }

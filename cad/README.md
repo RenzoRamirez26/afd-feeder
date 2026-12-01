@@ -37,19 +37,27 @@ and commit them. `scripts/output/` itself is ignored by git.
 
 ## Metering section, large rotor set (`cad/metering/large_set.py`)
 
-For 3/16" to 9/32" AquaMax pellets (Pond Fish 4000, Sport Fish 600). Built with the text-to-cad `cad` tool
-(build123d): `cad run cad/metering/large_set.py`. STEP and STL files are in `cad/exports/metering/`.
+For 3/16" to 9/32" AquaMax pellets (Pond Fish 4000, Sport Fish 600). Rim-driven (layout B, decided 2026-12-01).
+Built with the text-to-cad `cad` tool (build123d, installed with `uv tool install cad`): `cad run cad/metering/large_set.py`.
+STEP and STL files are in `cad/exports/metering/`; the assembly preview is `cad/previews/metering_large_assembly.png`.
 
 | Part | Size | Notes |
 |---|---|---|
-| `rotor` | Ø190 × 90 mm | 6 through-pockets of about 310 cm³ (≈125 g at 0.45 g/cm³, 90 % fill). 8 mm D bore, no set screw: the D-flat drives it and it lifts straight off for a rotor swap. One 6 × 3 mm magnet per spoke. Exported cap-down, as it prints |
-| `housing` | Ø196 × 96 mm | Floor with the outlet port (48°, r 48–92 mm), a 0.3 mm recess for 3M 5423 UHMW tape, the gearbox mount, 4 lid lugs with glued M3 inserts, and the Hall sensor pocket (TO-92, 1 mm of wall to the rotor) |
-| `top_plate` | Ø196 × 5 mm | Inlet port opposite the outlet; two bosses with glued M3 inserts for the flap clamp at the inlet's exit edge |
-| `flap_clamp` | 40 × 10 × 4 mm | Clamps a 1.5 mm TPU or rubber strip that pushes pellets back into the pocket instead of letting the spoke cut them |
+| `rotor` | Ø184 (Ø190.5 over the gear teeth) × 98 mm | 6 through-pockets of about 310 cm³ (≈125 g at 0.45 g/cm³, 90 % fill). 125-tooth module-1.5 gear band on the rim with a 45° print skirt, 608ZZ bearing in the hub, one 6 × 3 mm magnet per spoke. Exported cap-down, as it prints |
+| `pinion` | 18 teeth, 10.1 mm face | On the gearbox's 8 mm D shaft. 125/18 = 6.94:1 on top of the 5.18:1 gearbox (36:1 total) |
+| `housing` | Ø196.5 × 106 mm, 231 mm long with the motor tab | 7 mm floor with the outlet port, a 0.3 mm recess for 3M 5423 UHMW tape and a boss for the 8 × 30 mm dowel axle; pinion window in the wall; motor tab with gearbox mount; lid lugs; Hall sensor pocket |
+| `top_plate` | Ø196.5 × 5 mm | Inlet port opposite the outlet; two bosses for the flap clamp |
+| `chute` | 115 × 110 × 89 mm | 40° duct from the off-centre outlet to a spout on the feeder's centre line, onto the disc. Screws to four glued inserts in the floor |
+| `flap_clamp` | 40 × 10 × 4 mm | Clamps the 1.5 mm TPU or rubber anti-pinch strip |
 
-Checks run: SLA print check (Form 3L volume 335 × 200 × 300) and FDM/PETG (Ultimaker 215 × 215 × 300) pass;
-no interference between rotor, housing and lid. Resin use is about 0.88 L for the set, so PETG on the Ultimaker is
-the cheaper first print.
+Gear check at the motor's stall torque (1.9 N·m, a hard jam): 141 N on the teeth, Lewis bending stress 30 MPa in
+the pinion and 20 MPa in the rim gear, against about 46–50 MPa for Tough 2000 resin or PETG. The pinion is the
+intended weak point: a 6 cm³ part, cheap to reprint, that protects the gearbox and the rotor.
 
-**Measure before printing:** the gearbox face (assumed 22 mm pilot, 4 × M3 on a 28 mm circle; the product page does not
-give it) and the D-flat depth (assumed 0.5 mm). Both are named constants at the top of the script.
+Checks run: SLA print check (Form 3L volume 335 × 200 × 300) and FDM/PETG (Ultimaker 215 × 215 × 300); no overlap
+between housing, rotor, pinion, lid and chute. The rotor passes with zero overhangs, but the checker's self-intersection
+pass stops at 1000 faces and the gear has about 2500, so that pass is reported as not run. The chute needs supports
+under its sloped floor; print it flange-down. The gear mesh was checked at one rotor position.
+
+**Measure before printing:** the gearbox face (assumed 22 mm pilot, 4 × M3 on a 28 mm circle) and the D-flat depth
+(assumed 0.5 mm). Both are named constants at the top of the script.
