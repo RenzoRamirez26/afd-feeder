@@ -20,17 +20,16 @@ namespace {
   const float SCALE_FACTOR = 215.0f;   // model estimate for a 10 kg cell; measure it
   const float BOWL_SCALE_FACTOR = 2150.0f;   // a 1 kg cell gives about 10x the counts per gram; measure it
 
-  // 28BYJ-48 half-step sequence
-  const uint8_t SEQ[8][4] = {
-    {1,0,0,0},{1,1,0,0},{0,1,0,0},{0,1,1,0},{0,0,1,0},{0,0,1,1},{0,0,0,1},{1,0,0,1}};
-  int8_t seqIndex = 0;
-  const uint8_t STEP_PINS[4] = {PIN_STEPPER_IN1, PIN_STEPPER_IN2, PIN_STEPPER_IN3, PIN_STEPPER_IN4};
+  bool   stepperOn = false;
+  int8_t lastDir   = 0;
 
   const int PWM_CHANNEL = 0, PWM_FREQ = 20000, PWM_BITS = 8;
 }
 
 void hal_begin() {
-  for (uint8_t p : STEP_PINS) pinMode(p, OUTPUT);
+  pinMode(PIN_STEPPER_STEP, OUTPUT); digitalWrite(PIN_STEPPER_STEP, LOW);
+  pinMode(PIN_STEPPER_DIR,  OUTPUT); digitalWrite(PIN_STEPPER_DIR,  LOW);
+  pinMode(PIN_STEPPER_EN,   OUTPUT); digitalWrite(PIN_STEPPER_EN,   HIGH);   // driver off until needed
   pinMode(PIN_HOME_SENSOR, INPUT_PULLUP);
   pinMode(PIN_BATTERY_ADC, INPUT);
   analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);   // ~0 to 3.1 V range
@@ -80,11 +79,15 @@ void hal_motorSetDuty(uint8_t percent) {
 #endif
 }
 
+// TMC2208 timing: DIR must settle before the STEP edge; STEP high and low each >= 100 ns.
 void hal_stepperStep(int8_t dir) {
-  seqIndex = (seqIndex + (dir > 0 ? 1 : 7)) % 8;
-  for (int i = 0; i < 4; i++) digitalWrite(STEP_PINS[i], SEQ[seqIndex][i]);
+  if (!stepperOn) { digitalWrite(PIN_STEPPER_EN, LOW); stepperOn = true; delayMicroseconds(5); }
+  if (dir != lastDir) { digitalWrite(PIN_STEPPER_DIR, dir > 0 ? HIGH : LOW); lastDir = dir; delayMicroseconds(2); }
+  digitalWrite(PIN_STEPPER_STEP, HIGH);
+  delayMicroseconds(2);
+  digitalWrite(PIN_STEPPER_STEP, LOW);
 }
-void hal_stepperRelease() { for (uint8_t p : STEP_PINS) digitalWrite(p, LOW); }
+void hal_stepperRelease() { digitalWrite(PIN_STEPPER_EN, HIGH); stepperOn = false; }
 
 bool hal_homeSensed() { return digitalRead(PIN_HOME_SENSOR) == LOW; }   // A3144 pulls low on magnet
 

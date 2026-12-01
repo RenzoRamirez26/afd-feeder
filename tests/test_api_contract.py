@@ -90,7 +90,7 @@ def test_dispense_is_rejected_while_busy_and_lowers_the_hopper(sim):
     assert code == 200 and r["ok"]
     code, r = call(sim, "/api/dispense", "POST")
     assert code == 409 and not r["ok"] and r["error"]
-    time.sleep(1.5)  # 12.2 s cycle at 20x
+    time.sleep(1.5)  # 11.1 s cycle at 20x
     s = call(sim, "/api/status")[1]
     assert not s["dispensing"]
     assert s["lastDispense"] is not None

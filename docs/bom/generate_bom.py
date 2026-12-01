@@ -29,7 +29,8 @@ REVISIONS = [
     ["A", "2026-09-28", "Initial release: full component list for prototype build", AUTHOR],
     ["B", "2026-11-09", "Model findings: 10 kg load cell; NEMA 17 option for the valve; fixed lower valve plate; "
                 "anti-rotation suspension; two-cell battery with buck regulator", AUTHOR],
-    ["C", DATE, "Second scale: 1 kg load cell LC2 and HX711 U7 under the bowl to weigh each portion", AUTHOR],
+    ["C", DATE, "Second scale (1 kg LC2 + HX711 U7) to weigh each portion; geared NEMA 17 (5.18:1) for the valve; "
+                "UHMW plate liner, anti-pinch flap, one magnet per pocket", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -55,9 +56,12 @@ SECTIONS = [
         ["2.4", "Thrust washer", "Between disc hub and cylinder shoulder", "1", "TW1"],
     ]),
     ("3. Motion: rotary pocket valve", [
-        ["3.1", "Stepper motor", "NEMA 17 (0.2 to 0.4 N·m) per torque model; 28BYJ-48 5 V only if torque test allows", "1", "M2"],
-        ["3.2", "Stepper driver", "A4988 or DRV8825 (NEMA 17); ULN2003 if 28BYJ-48 is kept", "1", "D2"],
-        ["3.3", "Home-position sensor", "A3144 Hall switch + 6 mm neodymium magnet in rotor rim", "1 + 2", "S1"],
+        ["3.1", "Stepper motor", "NEMA 17 with 5.18:1 planetary gearbox (STEPPERONLINE 17HS15-1684S-PG5 or "
+                "17HS19-1684S-PG5), 8 mm D output shaft; gearbox limit 2 N·m", "1", "M2"],
+        ["3.2", "Stepper driver", "TMC2208 StepStick, standalone STEP/DIR, 8 microsteps, set to 0.8 to 1.0 A RMS", "1", "D2"],
+        ["3.3", "Home-position sensor", "A3144 Hall switch + 6 x 3 mm N52 magnets, one per rotor pocket (6 large set, 8 small set)", "1 + 14", "S1"],
+        ["3.4", "Plate liner", "UHMW-PE film tape (e.g. 3M 5423) on the lower valve plate; halves feed drag, resists wear", "1 roll", "-"],
+        ["3.5", "Anti-pinch flap", "Thin TPU or rubber strip at the hopper outlet edge; pushes pellets aside instead of cutting them", "1 per rotor set", "-"],
     ]),
     ("4. Power", [
         ["4.1", "Battery", "Two branded 18650 cells (Samsung, LG, Molicel) in series, 7.4 V nominal", "2", "BAT1"],
@@ -117,9 +121,8 @@ SECTIONS = [
 ]
 
 NOTES = """<b>Notes</b><br/>
-1. Rev. B incorporates the mathematical model (AFD-004 series): the 28BYJ-48 has about half the torque the
-340 mm rotor needs on current estimates, so a NEMA 17 is listed; keep the 28BYJ-48 only if the pull test on a
-printed rotor shows otherwise.<br/>
+1. Rev. B listed a NEMA 17 because the 28BYJ-48 had about half the needed torque. Rev. C fixes the motor as a NEMA 17
+with a 5.18:1 gearbox: the rotor resized for the DSU tanks drags 0.24 to 0.34 N·m of feed, near a plain NEMA 17's limit.<br/>
 2. Item 10.5 (fixed lower plate) is new: metering is by pocket volume, not by timed opening.<br/>
 3. Suspension changed from one rope and swivel to three lines, because a free swivel lets the housing
 counter-rotate when the disc spins.<br/>

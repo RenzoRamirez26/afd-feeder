@@ -57,15 +57,10 @@ Connectors: J1 battery and J2 disc motor are 5.08 mm screw terminals; J3 stepper
 | Battery divider | 34 (ADC1) | VBAT_SENSE |
 | DS3231 SDA / SCL | 21 / 22 | SDA / SCL |
 
-`config.h` currently drives a 28BYJ-48 through a ULN2003 on GPIO 26/27/14/12. For this board change it to STEP/DIR:
-
-```c
-#define PIN_STEPPER_STEP  26
-#define PIN_STEPPER_DIR   27
-#define PIN_STEPPER_EN    14   // LOW = driver on
-#define STEPS_PER_REV     200  // NEMA 17 full steps × microstep factor set by JP1/JP2
-```
-and replace the four-phase stepping in `hal_real.cpp` with a STEP pulse train (GPIO 12 becomes free).
+The firmware drives U6 in STEP/DIR mode (`config.h`: STEP 26, DIR 27, EN 14; GPIO 12 is free). The valve motor is a
+NEMA 17 with a 5.18:1 planetary gearbox: with **JP1 and JP2 both to GND** the TMC2208 runs 8 microsteps, so
+`STEPS_PER_REV` is 200 × 8 × 5.18 = 8288 at the rotor. Set the driver to about 0.8–1.0 A RMS with its Vref
+trimmer; that stalls the motor before the gearbox reaches its 2 N·m limit.
 
 ## Finishing it in KiCad
 

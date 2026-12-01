@@ -31,7 +31,7 @@ Not our work; kept here so the design decisions can be traced to them.
 
 ## Open design decisions (from the model)
 
-1. Valve motor: 28BYJ-48 (as first specified) or NEMA 17 (as the torque estimate suggests). Decide after a pull test on a printed rotor.
+1. Valve motor: decided 2026-12-01, a NEMA 17 with a 5.18:1 planetary gearbox (see decisions.md).
 2. Suspension: three lines instead of one rope and swivel, to stop counter-rotation.
 3. Metering: pocket volume with a fixed lower plate; rotor ports about 22°, not 40°.
 4. Battery: two cells with a buck converter (one cell would need a boost converter instead).

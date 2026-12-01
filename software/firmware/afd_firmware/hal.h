@@ -19,9 +19,9 @@ void  hal_tareBowl();
 void  hal_motorSetDuty(uint8_t percent);   // 0..100
 
 // Metering valve stepper
-void  hal_stepperStep(int8_t dir);         // one step, dir = +1 / -1
-void  hal_stepperRelease();                // coils off
-bool  hal_homeSensed();                    // true while the magnet is over S1
+void  hal_stepperStep(int8_t dir);         // one (micro)step, dir = +1 forward / -1 back; enables the driver
+void  hal_stepperRelease();                // driver off (the gearbox and pellet friction hold the rotor)
+bool  hal_homeSensed();                    // true while a pocket magnet is over S1 (one magnet per pocket)
 
 // Power
 float hal_batteryVolts();

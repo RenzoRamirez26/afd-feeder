@@ -59,7 +59,7 @@ HISTORY_INTERVAL_S = 60     # seconds of feeder time between samples
 # Dispense state machine timing, in seconds of feeder time.
 # Same order as the firmware: drop one portion into the still bowl, weigh it on the
 # bowl scale, then spin the disc to throw it, then weigh the hopper.
-PHASES = [("open valve", 0.6), ("close valve", 0.6), ("home", 0.8), ("settle", 2.0),
+PHASES = [("open valve", 0.8), ("home", 0.1), ("settle", 2.0),
           ("weigh portion", 0.5), ("spin up", 1.5), ("scatter", 3.0), ("spin down", 0.2),
           ("settle", 2.0), ("weigh", 1.0)]
 BOWL_NOISE_G = 0.012        # HX711 rms noise on the 1 kg bowl cell
@@ -242,10 +242,11 @@ class Feeder:
                 # state machine
                 if self.dispensing and now >= self.phase_ends:
                     if self.phase == "home" and self.jam_next:
+                        # the firmware backs off and retries JAM_RETRIES (3) times before giving up
                         self.jam_next = False
                         self.dispensing = False
                         self.phase = None
-                        self.last_error = "valve did not reach home within 5 s (jam?)"
+                        self.last_error = "valve did not reach home after 3 retries (jam?)"
                         print(f"[{now:%H:%M:%S}] FAULT: {self.last_error}")
                         continue
                     if self.phase == "open valve":      # pockets drop one portion into the bowl

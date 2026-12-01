@@ -140,7 +140,7 @@ touches it. Change dashboard, simulator and firmware together, in one commit.
 ## Bill of materials
 
 AFD-001 Rev C. Headline parts: ESP32 DevKit, DS3231 RTC, 10 kg + 1 kg bar load cells with two HX711s, NEMA 17 stepper
-(or 28BYJ-48, pending torque test) with TMC2208 StepStick driver (A4988 needs ≥ 8 V; the 2S pack is 6.0–8.4 V) and A3144 home sensor, DC gear motor + MOSFET
+with a 5.18:1 planetary gearbox on a TMC2208 StepStick driver (A4988 needs ≥ 8 V; the 2S pack is 6.0–8.4 V) and A3144 home sensor, DC gear motor + MOSFET
 driver, 2S 18650 pack with BMS and buck converter, three-line suspension, seven PETG printed parts.
 
 <p align="center">
@@ -166,7 +166,7 @@ byte-for-byte).
 | Valve stepper | StepStick socket (TMC2208; A4988/DRV8825 fit but need VMOT ≥ 8 V), STEP/DIR/EN on GPIO 26/27/14, microstep jumpers, JST header |
 | Sensing & time | two HX711 sockets: hopper (GPIO 32/33) and bowl (GPIO 16/17), DS3231 socket (I2C 21/22), Hall header with 10k pull-up (GPIO13), spare I2C header |
 
-Pin map, wiring, the firmware changes it needs (STEP/DIR instead of the ULN2003 four-phase drive) and the
+Pin map, wiring, driver and microstep settings, and the
 steps to route it and plot Gerbers are in [`hardware/pcb/README.md`](hardware/pcb/README.md).
 
 ## Repository layout
@@ -205,7 +205,7 @@ docs/
 
 The model surfaced these; each is settled by a bench test, then recorded in [`docs/decisions.md`](docs/decisions.md).
 
-- **Valve motor.** The 28BYJ-48 gives ~0.034 N·m; the rotor plate may need ~0.06. Pull test on a printed rotor decides between it and a NEMA 17.
+- **Valve motor (decided 2026-12-01).** A geared NEMA 17 (5.18:1). The rescaled rotor drags 0.24–0.34 N·m of feed, and a caught 7 mm pellet would take 2–5 N·m to crush, so the valve has an anti-pinch flap, a UHMW-taped lower plate, and firmware that backs off and retries.
 - **Suspension.** A single rope and swivel lets the body counter-rotate (~75 RPM). Three lines should stop it.
 - **Port width.** Rotor ports of about 22° for a 12 g index, not the 40° first sketched.
 - **Disc speed.** Capped at 96–165 RPM at 0.10 m above the water; calibrate with a throw test.

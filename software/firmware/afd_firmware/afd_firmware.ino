@@ -7,7 +7,8 @@
     - Syncs time by NTP; keeps a DS3231 as backup on the real build
     - Serves the dashboard and the JSON API (same contract as sim/sim_server.py)
     - Runs the feeding schedule and a non-blocking dispense state machine
-    - Detects a jammed valve, locks out on low battery, persists the schedule
+    - Detects a jammed valve (backs off and retries JAM_RETRIES times first), locks out on low
+      battery, persists the schedule
     - Keeps 24 h of history in RAM (1440 one-minute samples of hopper grams and battery,
       plus one at the start and end of every cycle; 12 bytes each, about 17 KB) and serves it at GET /api/history
       as {intervalSec, samples:[{t,g,v}]}, streamed so no large JSON document is built
@@ -47,12 +48,14 @@ ScheduleEntry schedule[MAX_SCHEDULE];
 int           scheduleCount = 0;
 
 // Order: drop one portion into the still bowl, weigh it, then spin the disc to throw it.
-enum Phase { IDLE, OPEN_VALVE, CLOSE_VALVE, HOME, SETTLE_PORTION, WEIGH_PORTION,
+enum Phase { IDLE, OPEN_VALVE, HOME, BACK_OFF, SETTLE_PORTION, WEIGH_PORTION,
              SPIN_UP, SCATTER, SPIN_DOWN, SETTLE, WEIGH };
 Phase     phase        = IDLE;
 uint32_t  phaseStart   = 0;
 long      stepsLeft    = 0;
 uint32_t  lastStepUs   = 0;
+uint8_t   jamRetries   = 0;     // back-off attempts used in this cycle
+bool      leftHome     = false; // the magnet we started on has left S1, so the rotor really moved
 uint8_t   motorDuty    = 0;
 bool      valveOpen    = false;
 
@@ -90,7 +93,7 @@ void historyPush() {
 
 const char *phaseName(Phase p) {
   switch (p) {
-    case OPEN_VALVE: return "open valve"; case CLOSE_VALVE: return "close valve"; case HOME: return "home";
+    case OPEN_VALVE: return "open valve"; case HOME: return "home"; case BACK_OFF: return "back off";
     case SETTLE_PORTION: return "settle"; case WEIGH_PORTION: return "weigh portion";
     case SPIN_UP: return "spin up"; case SCATTER: return "scatter"; case SPIN_DOWN: return "spin down";
     case SETTLE: return "settle"; case WEIGH: return "weigh"; default: return "";
@@ -168,7 +171,11 @@ bool startDispense(const char *source, String &err) {
   lastError = "";
   gramsBefore = hal_readGrams();
   bowlBefore  = hal_readBowlGrams();
-  phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = STEPS_PER_INDEX;
+  phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = INDEX_LEAD_STEPS; jamRetries = 0; leftHome = false;
+  if (!hal_homeSensed()) {                         // left mid-index (an earlier fault, or turned by hand):
+    phase = HOME; stepsLeft = STEPS_PER_INDEX;     // finish that index to the next magnet instead of starting a new one
+    leftHome = true; valveOpen = true;
+  }
   historyPush();                                   // level just before the portion leaves
   Serial.printf("[cycle] start (%s)\n", source);
   return true;
@@ -195,18 +202,32 @@ void runCycle() {
   switch (phase) {
     case IDLE: break;
 
-    case OPEN_VALVE:                       // rotate one index: pockets move over the drops; feed falls into the bowl
-      if (stepIfDue(+1)) { valveOpen = true; phase = CLOSE_VALVE; phaseStart = now; stepsLeft = STEPS_PER_INDEX; }
+    case OPEN_VALVE:                       // most of one index, open loop: the next pocket swings over the outlet
+      if (!hal_homeSensed()) leftHome = true;
+      if (stepIfDue(+1)) { valveOpen = true; phase = HOME; phaseStart = now; stepsLeft = HOME_SEARCH_STEPS; }
       break;
 
-    case CLOSE_VALVE:                      // next index brings fresh pockets under the outlets, closed below
-      if (stepIfDue(+1)) { valveOpen = false; phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_REV; }
+    case HOME:                             // creep until S1 sees that pocket's magnet; this corrects lost steps
+      if (!hal_homeSensed()) leftHome = true;
+      else if (leftHome) {                 // a magnet, and not the one we started on: the rotor really moved
+        hal_stepperRelease(); valveOpen = false;
+        if (jamRetries) Serial.printf("[cycle] jam cleared after %u back-off(s)\n", jamRetries);
+        phase = SETTLE_PORTION; phaseStart = now; break;
+      }
+      if (stepIfDue(+1)) {                 // search budget used up: the rotor is stuck short of the magnet
+        if (jamRetries < JAM_RETRIES) {
+          jamRetries++;
+          Serial.printf("[cycle] no home: backing off, retry %u of %u\n", jamRetries, JAM_RETRIES);
+          phase = BACK_OFF; phaseStart = now; stepsLeft = JAM_BACKOFF_STEPS;
+        } else {
+          abortCycle("valve did not reach home after " + String(JAM_RETRIES) + " retries (jam?)");
+        }
+      }
       break;
 
-    case HOME:                             // creep until S1 sees the magnet; this corrects any lost steps
-      if (hal_homeSensed()) { hal_stepperRelease(); phase = SETTLE_PORTION; phaseStart = now; break; }
-      stepIfDue(+1);
-      if (dt > HOME_TIMEOUT_MS) abortCycle("valve did not reach home within 5 s (jam?)");
+    case BACK_OFF:                         // reverse a few degrees so a caught pellet can drop free, then search again.
+      // The rotor may have stalled anywhere in the index, so allow up to a full index (plus the back-off) this time.
+      if (stepIfDue(-1)) { phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_INDEX + JAM_BACKOFF_STEPS; }
       break;
 
     case SETTLE_PORTION:                   // let the bowl stop swinging before weighing the portion
