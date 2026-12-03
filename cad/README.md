@@ -13,8 +13,9 @@ python3 cad/scripts/rod_feeder_sheet.py   # draws the five sheets in cad/preview
 ```
 
 The build stops if two parts share volume, if a weighed part comes within 0.9 mm of a fixed one, if a pocket could be
-open to an inlet and an outlet at once, if the shutter linkage nears locking, or if a gap that feed lies against is wide
-enough for the smallest feed (0.5 mm). Three planted faults prove the first two checks and the gap check can fail. The numbers and their sources are in `docs/contract.md`.
+open to an inlet and an outlet at once, if the shutter linkage nears locking, if a gap that feed lies against is wide
+enough for the smallest feed (0.5 mm), or if a printed part is more than one piece. Four planted faults prove the
+first two checks, the gap check and the one-piece check can fail. The numbers and their sources are in `docs/contract.md`.
 
 ![Sections](previews/rod_feeder_sections.png)
 ![Plans](previews/rod_feeder_plans.png)

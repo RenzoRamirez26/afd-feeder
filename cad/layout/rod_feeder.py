@@ -96,6 +96,12 @@ MET_Z, MET_H, MET_R = 161.0, 85.0, 116.0  # metering module: bottom, height, out
 PLATE_T = 8.0  # top plate; the cable channel is cut 5 deep into it
 HUB_R = 20.0
 WHEEL_H, WHEEL_R = 20.0, 90.0
+WHEEL_SKIN = (2.4, 5.0)  # resin left under the inner recesses, and over the recesses in the lands
+LIGHT_IN, LIGHT_LAND, LIGHT_WALL = (
+    (26.0, 52.0),
+    (61.0, 85.0),
+    4.0,
+)  # recesses: radii inside the pockets, radii in the lands, wall to a pocket
 RIM_T, PINION_T = 125, 36  # wheel's rim gear and the motor's pinion
 TRAY_H, FUNNEL_TOP_D = 30.0, 80.0
 CELL = (80.0, 12.7, 12.7)  # 1 kg bar load cell
@@ -122,6 +128,9 @@ PIN_CLOSED, PIN_OPEN = PIN_MID - 22.5, PIN_MID + 22.5
 
 HOP_Z, HOP_H, HOP_R = MET_Z + MET_H, 296.0, 95.5  # as tall as the Form 3L prints in one piece
 RIDGE_SLOPE = 40.0  # hopper floor slopes; pellets rest at about 30 to 35 deg
+NOT_PRINTED = ("Bought parts", "Screws and pins", "Seals", "Cables")
+HOP_SKIN = 2.4  # the ridges and skirt on the hopper's floor are hollow skins this thick, like its wall
+DRAIN_D, DRAIN_R = 6.0, (40.0, 75.0)  # resin drain holes through the hopper's floor, two under each ridge
 ROD_TOP = HOP_Z + HOP_H + 45.0
 
 FORM_3L = (335.0, 200.0, 300.0)
@@ -600,7 +609,8 @@ def metering_parts(kit):
     )
     body += box(11, 12, 65, 120.5, 0, z + 12) - box(8, CABLE_W, 62, 120.5, 0, z + 15) - inside  # chase: load cell and servo
     body -= box(9, CABLE_W, 21, 116.5, 0, z + 19)  # ... and its opening at the cell's fixed end
-    body += at_angles(lambda: cyl(5, 12, plate_z - 12, MET_R + 5), E_BODY) - inside
+    # screw ears, each with a web into the wall: a round ear alone only touches the wall along a line
+    body += at_angles(lambda: cyl(5, 12, plate_z - 12, MET_R + 5) + box(6, 10, 12, MET_R + 2, 0, plate_z - 12), E_BODY) - inside
     body -= turned(box(60, CABLE_W, 5, 0, 0, top_z - 5), BAY_DEG)  # the cable channel crosses the hub
     body -= at_angles(lambda: box(2.6, 6.4, plate_z - (z + 52), MET_R - 2.1, 0, z + 52), TABS)
 
@@ -613,6 +623,25 @@ def metering_parts(kit):
     gear_z = wz + (WHEEL_H - GEAR_FACE) / 2
     wheel = tube(HUB_R + 0.4, WHEEL_R, WHEEL_H, wz) + turned(gear(RIM_T, WHEEL_R - 1, gear_z), MOTOR_DEG - 180)
     wheel -= at_angles(lambda: slot(WHEEL_H, wz), range(0, 360, 45))
+    # Lightening, none of it open to the feed. Inside the pockets' radius: eight blind recesses from the top, where
+    # no rim passes. In each land: one blind recess from below, under a WHEEL_SKIN[1] top that keeps the face the
+    # rims run over, and the magnets' seats, whole.
+    low, top_skin = WHEEL_SKIN
+    spokes = at_angles(lambda: box(LIGHT_IN[1] - LIGHT_IN[0] + 4, 6, WHEEL_H, sum(LIGHT_IN) / 2, 0, wz), range(0, 360, 45))
+    inner_recess = tube(*LIGHT_IN, WHEEL_H - low, wz + low) - spokes
+    wall_deg = math.degrees(LIGHT_WALL / LIGHT_LAND[0])
+    land_deg = 45 - SLOT_DEG - 2 * wall_deg
+    land_recess = at_angles(
+        lambda: tube(*LIGHT_LAND, WHEEL_H - top_skin, wz) & wedge(land_deg, WHEEL_H, wz), [22.5 + 45 * k for k in range(8)]
+    )
+    pockets = at_angles(lambda: slot(WHEEL_H, wz), range(0, 360, 45))
+    assert land_recess.distance(pockets) >= min(LIGHT_WALL, SLOT_R0 - LIGHT_IN[1]) - 1.0, (
+        "a recess in a land is too near a pocket"
+    )
+    assert inner_recess.distance(pockets) >= SLOT_R0 - LIGHT_IN[1] - 0.05, "an inner recess is too near a pocket"
+    assert LIGHT_IN[1] <= SLOT_R0 - RIM_W - 2, "an inner recess would pass under a sealing rim"
+    assert top_skin >= MAGNET[1] + 1.5, "a land's top is too thin for its magnet"
+    wheel = wheel - inner_recess - land_recess
     # position sensing: eight magnets in the wheel's top face, and a Hall switch in the top plate over one of them
     mag_r, mag_z = math.hypot(*HALL_AT), wz + WHEEL_H - MAGNET[1]
     mag_at = [HALL_DEG + 45 * k for k in range(8)]
@@ -633,7 +662,7 @@ def metering_parts(kit):
     ]  # a rim round each inlet slot, down to just over the wheel
     rim_deg = 2 * math.degrees(RIM_W / ((SLOT_R0 + SLOT_R1) / 2))
     top += at_angles(lambda: slot(rim_h, plate_z - rim_h, grow=RIM_W, deg=rim_deg) - slot(rim_h, plate_z - rim_h), INLETS)
-    top += at_angles(lambda: cyl(5, PLATE_T, plate_z, MET_R + 5), E_BODY)
+    top += at_angles(lambda: cyl(5, PLATE_T, plate_z, MET_R + 5) + box(6, 10, PLATE_T, MET_R + 2, 0, plate_z), E_BODY)
     m_tub, m_cut, m_lid, m_gasket = bay(
         kit, "motor", 50, 50, cd - 25, MOTOR_DEG, plate_z, 84, [(15, 29), (-15, 29), (15, -29), (-15, -29)]
     )
@@ -770,15 +799,23 @@ def hopper_parts(kit):
     # a roof between each pair of slots: two flat faces that fall RIDGE_SLOPE deg to the slots, so no feed rests there
     half, reach = math.radians(45 - SLOT_DEG / 2 - 2.5), 100.0
     top_h = reach * math.sin(half) * math.tan(math.radians(RIDGE_SLOPE))
-    roof = tetra(
-        [(0, 0, 0), (reach, -reach * math.tan(half), 0), (reach, reach * math.tan(half), 0), (reach, 0, top_h)]
-    ).translate((0, 0, z + 3))
-    roof = (roof & cyl(inner, top_h + 1, z)) - cyl(16, top_h + 1, z)
+    raw = tetra([(0, 0, 0), (reach, -reach * math.tan(half), 0), (reach, reach * math.tan(half), 0), (reach, 0, top_h)])
+    roof = (raw.translate((0, 0, z + 3)) & cyl(inner, top_h + 1, z)) - cyl(16, top_h + 1, z)
     ridges = at_angles(lambda: roof, OUTLETS)
     skirt = cone(SLOT_R0, 16, 35, z + 3) - cyl(16, 40, z)  # sheds feed off the centre tube
     shell += ridges + skirt
+    # The ridges and the skirt are skins HOP_SKIN thick, not solid: the same faces dropped straight down leave that
+    # much resin measured square to the face. The hollow is closed to the feed; two holes through the floor under
+    # each ridge let the resin drain, and the top plate covers them.
+    drop_ridge = HOP_SKIN / math.cos(math.radians(RIDGE_SLOPE))
+    drop_skirt = HOP_SKIN / math.cos(math.atan2(35, SLOT_R0 - 16))
+    hollow = at_angles(lambda: raw.translate((0, 0, z + 3 - drop_ridge)), OUTLETS) + cone(SLOT_R0, 16, 35, z + 3 - drop_skirt)
+    hollow = hollow & tube(16, inner, top_h + 40, z + 3)  # above the floor, between the centre tube and the wall
+    shell -= hollow
+    shell -= at_angles(lambda: cyl(DRAIN_D / 2, 3, z, DRAIN_R[0]) + cyl(DRAIN_D / 2, 3, z, DRAIN_R[1]), OUTLETS)
     shell -= at_angles(lambda: slot(3, z), INLETS)
-    shell += at_angles(lambda: cyl(5.5, 5, z, HOP_R + 6), E_HOPPER) - cyl(inner, 5, z)  # screw ears
+    ears = at_angles(lambda: cyl(5.5, 5, z, HOP_R + 6) + box(7, 11, 5, HOP_R + 2.5, 0, z), E_HOPPER)
+    shell += ears - cyl(inner, 5, z)  # screw ears, webbed into the wall
     for a in E_HOPPER:
         kit.screw(3, 10, (*pol(HOP_R + 6, a), z + 5), f"screw_hopper_{a}")
     lid_z = z + HOP_H
@@ -789,6 +826,11 @@ def hopper_parts(kit):
     feed += at_angles(
         lambda: slot(PLATE_T + 2.6, z - PLATE_T + 0.4, grow=-0.2, deg=-0.6), INLETS
     )  # the feed standing in the slots
+    skin = hollow.distance(feed)
+    assert skin >= HOP_SKIN - 0.05, f"the hopper's hollow floor is only {skin:.2f} mm from the feed"
+    drains = at_angles(lambda: cyl(DRAIN_D / 2, 4, z, DRAIN_R[0]) + cyl(DRAIN_D / 2, 4, z, DRAIN_R[1]), OUTLETS)
+    reached = sum(1 for d in drains.solids() if (d & hollow) is not None and (d & hollow).volume > 1)
+    assert reached == 2 * len(OUTLETS), f"only {reached} of the drain holes open into the hollow floor: resin would be trapped"
     return [part(shell, "hopper", "Hopper"), part(lid, "hopper_lid", "Hopper"), part(cap, "fill_cap", "Hopper")], part(
         feed, "hopper_feed", "Feed"
     )
@@ -796,7 +838,8 @@ def hopper_parts(kit):
 
 def build(plant=None):
     """plant: None, or a fault to prove a check fails:
-    "clash" (disc motor moved in) or "touch" (a fin on the tray, 0.4 mm off the wall)."""
+    "clash" (disc motor moved in), "touch" (a fin on the tray, 0.4 mm off the wall),
+    "gap" (funnel mouths 1 mm above the shutter) or "loose" (a crumb of the lid that touches nothing)."""
     kit = Kit()
     rod = rod_parts(kit)
     base, brg_z = base_parts(kit)
@@ -834,6 +877,9 @@ def build(plant=None):
         fin = tube(107, MET_R - 3.4, 2, m["deck_z"] + 2)
         weighed = [part(w + fin, w.label, w.group) if w.label == "weigh_tray" else w for w in weighed]
 
+    if plant == "loose":
+        hopper = [part(h + box(2, 2, 2, 250, 0, 0), h.label, h.group) if h.label == "hopper_lid" else h for h in hopper]
+
     w_labels = {w.label for w in weighed} | {s.label for s in kit.items if s.weighed}
     solids = kit.cut(rod + base + spreader + fixed + weighed + hopper) + kit.items + cable_parts()
     clashes = []
@@ -857,6 +903,9 @@ def build(plant=None):
             if v > 1e-2:
                 clashes.append(f"{a.label} x {b.label}: {v:.1f} mm3")
     assert not clashes, "clashes: " + "; ".join(clashes)
+
+    loose = {s.label: len(s.solids()) for s in solids if s.group not in NOT_PRINTED and len(s.solids()) != 1}
+    assert not loose, f"printed parts that are not one piece (part: pieces): {loose}"
 
     free = []  # the weighed group must touch nothing but its load cell
     for w in (s for s in solids if s.label in w_labels):
@@ -988,8 +1037,13 @@ HALF = lambda: box(700, 350, 800, 0, 175, -50)  # noqa: E731  keeps y >= 0: the 
 
 
 def prove_checks_fail():
-    """Plant three faults; each must stop the build."""
-    for fault, words in (("clash", "clashes"), ("touch", "too close"), ("gap", "gaps feed can reach")):
+    """Plant four faults; each must stop the build."""
+    for fault, words in (
+        ("clash", "clashes"),
+        ("touch", "too close"),
+        ("loose", "not one piece"),
+        ("gap", "gaps feed can reach"),
+    ):
         try:
             build(plant=fault)
         except AssertionError as err:

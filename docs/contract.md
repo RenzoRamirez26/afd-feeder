@@ -74,7 +74,8 @@ The model is `cad/layout/rod_feeder.py`; it asserts the numbers marked *checked*
 - Whether 0.3 mm running gaps can be held on a 180 mm resin wheel and a resin shutter. Print the fit test first. If they rub, the fallback is a wider gap with a felt or brush wiper.
 - Whether fry crumble flows through the 14 mm slots without bridging. Fine feed can stick together where pellets do not.
 - Crumbs that bounce through the 1 mm gap under the shutter stay on the housing floor. Whether they pile up enough to touch the weighed shutter is a bench test; they need a way to be cleaned out.
-- Dust is smaller than every gap.
+- Dust is smaller than every gap. It can settle in the wheel's recesses, which face the top plate and the wheel floor across 0.3 mm; whether enough collects to matter is a bench test.
+- Whether the hollow hopper floor drains and cures cleanly on the Form 3L (eight 6 mm drain holes), and whether a 2.4 mm skin under 3.1 kg of feed is stiff enough. No stress check has been run on it.
 - Pellets over 3 mm are not a design case. By the rule of 3 widths the slots pass up to 4.7 mm; the 9/32 in (7.1 mm) pellet would not pass.
 - The moving parts between their drawn positions: the wheel while it turns, the disc while it spins.
 - Whether the ring is as full as the model says, and whether leading vanes break pellets (a vane meets the feed at about 1.5 m/s). Swapping the disc motor's two wires runs the same vanes trailing, for comparison.

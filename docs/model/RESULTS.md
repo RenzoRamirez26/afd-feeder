@@ -26,7 +26,7 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 9. **Weigh only when the feeder hangs still.** For an error under 2 g on one round, the swing must be under 4.6°. Averaging the reading over one full swing (2.3 s on a 1 m line) removes most of it.
 
-10. **Hung from one line, the feeder turns when the disc starts.** Nothing stops it turning about the rod. With the disc at 165 RPM the feeder turns the other way at about 13 RPM empty and 8 RPM full, and stops when the disc stops. That winds the line. Two lines to the eye, or a hook that cannot turn, hold it still.
+10. **Hung from one line, the feeder turns when the disc starts.** Nothing stops it turning about the rod. With the disc at 165 RPM the feeder turns the other way at about 14 RPM empty and 9 RPM full, and stops when the disc stops. That winds the line. Two lines to the eye, or a hook that cannot turn, hold it still.
 
 11. **A round takes about 29 s** (10 turns of the wheel), and a feeding 5.5 min for three rounds or 12.9 min for six, with 120 s between rounds. Watch how long the fish take to clear one round and set the gap to that. Sinking feed (AquaMax 300) needs a shorter gap than floating feed.
 
@@ -152,7 +152,7 @@ Reaching 165 RPM in 1.5 s takes 29 mN·m, which the hanger has to hold if the fe
 | rpm_min | 100 RPM | datasheet | BOM 2.1: 100 to 300 RPM geared DC motor |
 | rpm_max | 300 RPM | datasheet | BOM 2.1 |
 | disc_mass | 0.28 kg | CAD | spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print |
-| feeder_mass_empty | 5.3 kg | CAD | 3.4 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it |
+| feeder_mass_empty | 4.9 kg | CAD | 3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it |
 | feeder_gyration | 0.08 m | ASSUMPTION | radius of gyration of the feeder about the rod; most mass is near 0.09 m |
 | tray_tare_g | 190 g | CAD | tray, shutter, servo and link: what the load cell carries empty |
 | line_length | 1 m | ASSUMPTION | site number; results are given for 0.5 to 2 m |

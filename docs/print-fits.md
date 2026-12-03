@@ -27,7 +27,7 @@ These are starting values. Measure the first prints and write the results here:
 ## Fit test: print this first
 
 `cad run cad/layout/fit_test.py` cuts six small pieces out of the real model and writes them to
-`cad/exports/fit_test/` as STL files: 152 cm3 of resin in all. They show the three 0.3 mm gaps that feed lies
+`cad/exports/fit_test/` as STL files: 144 cm3 of resin in all. They show the three 0.3 mm gaps that feed lies
 against. The sheet `cad/previews/rod_feeder_fit_test.png` numbers the pieces and lists what to try.
 
 - Keep supports off the faces that make the gaps: the underside of the top plate's rim, both faces of the wheel,
@@ -38,5 +38,17 @@ against. The sheet `cad/previews/rod_feeder_fit_test.png` numbers the pieces and
   That gap depends on the height of the load cell: set it with a shim under the cell.
 - If a gap is off, change the number in `cad/layout/rod_feeder.py` (`GAPS`) and print the slice again. If 0.3 mm cannot
   be held, the fallback is a wider gap with a felt or brush wiper.
+
+## Hollow parts
+
+Two parts are hollowed to save resin (about 0.6 L between them):
+
+- **Hopper.** The four ridges and the skirt on its floor are shells with a 2.4 mm skin. Eight 6 mm holes in the
+  underside let liquid resin drain and let the wash reach inside. Rinse through them until the wash runs clear, and
+  let the inside dry before the final cure: resin left in a closed hollow can crack the part weeks later. The holes
+  face the top plate once the hopper is screwed down, so feed cannot reach them.
+- **Feed wheel.** Eight recesses open upward inside the pockets' radius, and eight open downward in the lands
+  between pockets. They are open cups, so nothing is trapped. Both faces of the wheel still make 0.3 mm gaps:
+  keep supports off the rims and the thrust rings.
 
 The build volume is 335 x 200 x 300 mm. The hopper (296 mm tall) uses almost all of the height.

@@ -96,7 +96,7 @@ INPUTS = {
     "rpm_min": (100.0, "RPM", "datasheet", "BOM 2.1: 100 to 300 RPM geared DC motor"),
     "rpm_max": (300.0, "RPM", "datasheet", "BOM 2.1"),
     "disc_mass": (0.28, "kg", "CAD", "spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print"),
-    "feeder_mass_empty": (5.3, "kg", "CAD", "3.4 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it"),
+    "feeder_mass_empty": (4.9, "kg", "CAD", "3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it"),
     "feeder_gyration": (0.08, "m", "ASSUMPTION", "radius of gyration of the feeder about the rod; most mass is near 0.09 m"),
     "tray_tare_g": (190.0, "g", "CAD", "tray, shutter, servo and link: what the load cell carries empty"),
     "line_length": (1.0, "m", "ASSUMPTION", "site number; results are given for 0.5 to 2 m"),

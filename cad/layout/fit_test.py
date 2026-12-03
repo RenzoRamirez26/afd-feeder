@@ -138,6 +138,7 @@ def check(stack, hang, hidden):
 
     for p in parts:
         assert "does not fit" not in rf.print_fit(p), f"{p.label} does not fit the printer"
+        assert len(p.solids()) == 1, f"{p.label} is {len(p.solids())} separate pieces"
     return got, margin
 
 
