@@ -16,7 +16,16 @@ namespace {
   uint32_t lastTickMs    = 0;
   bool     jamArmed      = false;    // Serial 'j': wheel stuck for good (every retry fails)
   bool     snagArmed     = false;    // Serial 'k': a pellet caught at a slot edge; backing off frees it
-  const float RELEASE_G_PER_S = 150.0f; // how fast the open shutter empties the tray (ASSUMPTION, measure)
+  // Disc: the motor model of docs/model/disc_drive.py at mid bearing drag. Volts = offset + per-RPM * speed.
+  float    discRpm       = 0.0f;
+  float    motorVolts    = 0.0f;
+  uint32_t discPulses    = 0;
+  float    pulseTurns    = 0.0f;
+  bool     discJam       = false;    // Serial 'd': the disc is held; the driver sits at its current limit
+  bool     tachDead      = false;    // Serial 't': the Hall switch is unplugged; the disc still turns
+  const float DISC_TAU_S = 0.14f;    // disc inertia over the motor's torque per speed
+  const float FEED_VOLTS_PER_G_S = 0.72f / 176.0f;   // a round leaving at 176 g/s costs 0.72 V of drive
+  const float RELEASE_G_PER_S = 176.0f; // how fast the open shutter empties the tray: 123 g in 0.7 s (model; measure)
   const float NOISE_G      = 0.012f; // HX711 rms noise, 1 kg cell
 
   float noise() { return ((random(-1000, 1001)) / 1000.0f) * NOISE_G * 1.7f; }
@@ -26,6 +35,7 @@ void hal_begin() {
   randomSeed(micros());
   Serial.println("[sim] hardware simulated: 2800 g really in the hopper, battery 7.9 V");
   Serial.println("[sim] serial commands: r=refill  j=arm jam  k=arm snag (clears on retry)  e=empty hopper  b=drain battery");
+  Serial.println("[sim]                  d=jam the disc  t=unplug/replug the disc's Hall switch");
 }
 
 bool hal_isSimulated() { return true; }
@@ -35,6 +45,13 @@ void  hal_tareTray()      { trayTare = trayGrams; }
 void  hal_shutter(bool open) { shutterOpen = open; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
+void hal_motorForward(bool) {}
+uint32_t hal_discPulses() { return tachDead ? 0 : discPulses; }
+float hal_discRpm() { return tachDead ? 0.0f : discRpm; }
+float hal_motorAmps() {             // (volts - back-EMF) / winding resistance, capped by the driver
+  float amps = (motorVolts - DISC_VOLTS_PER_RPM * discRpm) / 2.18f;
+  return constrain(amps, 0.0f, 1.47f);
+}
 
 // A stuck wheel ignores forward steps (the motor skips). Any reverse step frees a snag.
 // Three quarters of the way through a turn the four full pockets are over the outlet slots and drop
@@ -76,7 +93,16 @@ void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
   lastTickMs = nowMs;
 
   // Shutter open: the tray empties through the four holes onto the disc.
+  float leaving = (shutterOpen && trayGrams > 0) ? RELEASE_G_PER_S : 0.0f;
   if (shutterOpen) trayGrams = max(0.0f, trayGrams - RELEASE_G_PER_S * dt);
+
+  // Disc: its speed settles toward what the drive volts give, less what the leaving feed takes.
+  motorVolts = motorDuty / 100.0f * batteryVolts;
+  float settle = (motorVolts - DISC_VOLTS_OFFSET - FEED_VOLTS_PER_G_S * leaving) / DISC_VOLTS_PER_RPM;
+  if (discJam || settle < 0) settle = 0;
+  discRpm += (settle - discRpm) * min(1.0f, dt / DISC_TAU_S);
+  pulseTurns += discRpm / 60.0f * dt * DISC_MAGNETS;
+  while (pulseTurns >= 1.0f) { pulseTurns -= 1.0f; discPulses++; }
 
   // 7 days full-to-empty at idle; motors multiply the drain while running
   float drain = (8.4f - 6.0f) / (7.0f * 86400.0f) * dt * (motorDuty > 0 ? 40 : 1);
@@ -89,12 +115,14 @@ void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
       case 'j': jamArmed = true;                 Serial.println("[sim] jam armed for next cycle"); break;
       case 'k': snagArmed = true;                Serial.println("[sim] snag armed: a retry should clear it"); break;
       case 'b': batteryVolts = 6.4f;             Serial.println("[sim] battery set low"); break;
+      case 'd': discJam = true;                  Serial.println("[sim] disc jam armed for next cycle"); break;
+      case 't': tachDead = !tachDead;            Serial.println(tachDead ? "[sim] disc Hall switch unplugged" : "[sim] disc Hall switch back"); break;
       default: break;
     }
   }
 }
 
 // The main sketch calls this after reporting a jam so the next cycle can succeed.
-void hal_sim_clearJam() { jamArmed = false; snagArmed = false; }
+void hal_sim_clearJam() { jamArmed = false; snagArmed = false; discJam = false; }
 
 #endif

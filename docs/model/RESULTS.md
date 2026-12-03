@@ -6,19 +6,19 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 ## What the model says about the design
 
-1. **Aim for the middle of the tank.** Midway between the feeder and the wall is 0.61 m out. With the disc 30 cm above the water, a 2 mm pellet lands there at about 165 RPM, inside the motor's 100 to 300 RPM range. The hanging height is free: 197 RPM at 20 cm, 165 RPM at 30 cm, 146 RPM at 40 cm, 134 RPM at 50 cm. The firmware runs one disc speed, which is all this needs. The board has no tachometer, so set the motor's duty on the bench until the feed lands midway.
+1. **Aim for the middle of the tank.** Midway between the feeder and the wall is 0.61 m out. With the disc 30 cm above the water, a 2 mm pellet lands there at about 165 RPM. The motor turns the disc through 3:1 gears and can hold up to 248 RPM on a low battery. The hanging height is free: 197 RPM at 20 cm, 165 RPM at 30 cm, 146 RPM at 40 cm, 134 RPM at 50 cm. The firmware runs one disc speed and holds it with a Hall switch on the disc gear (items 12 and 13).
 
-2. **The feed lands in a full ring.** Feed drops at four fixed points. With the vanes leading 25° (as drawn), each point's feed is spread over more than a quarter turn, so the four overlap: 100 % of the directions round the feeder get feed, and the thinnest direction gets 65 % of an even share. The band is 0.59 to 0.63 m out, and the farthest pellet lands 56 cm short of the wall.
+2. **The feed lands in a ring, thinner in places.** Feed drops at four fixed points. With the vanes leading 25° (as drawn), each point's feed is spread over more than a quarter turn, so the four overlap: 83 % of the directions round the feeder get feed, and the thinnest direction gets 32 % of an even share. The band is 0.59 to 0.63 m out, and the farthest pellet lands 57 cm short of the wall. The funnel mouths are 24 mm so that a round leaves slowly enough for the motor (item 12); wider mouths spread each drop point's feed more evenly (44 mm gave 65 % in the thinnest direction).
 
-   With the vanes trailing 25° (the other way), feed lands in four arcs with gaps: 67 % of the directions. A vane that trails the radius brings feed from the inner and the outer side of a drop point out in nearly the same direction; a vane that leads sends them apart. That is why the vanes now lead. Bouncing on the disc is not modelled and would even the ring further.
+   With the vanes trailing 25° (the other way), feed lands in four arcs with gaps: 44 % of the directions. A vane that trails the radius brings feed from the inner and the outer side of a drop point out in nearly the same direction; a vane that leads sends them apart. That is why the vanes now lead. Bouncing on the disc is not modelled and would even the ring further.
 
-3. **Leading vanes strike the feed harder.** At 165 RPM a vane meets the outermost feed at 1.5 m/s. That is slow, but check for broken pellets in the disc test. Swapping the disc motor's two wires runs the same vanes trailing, for comparison.
+3. **Leading vanes strike the feed harder.** At 165 RPM a vane meets the outermost feed at 1.3 m/s. That is slow, but check for broken pellets in the disc test. Setting DISC_FORWARD to 0 in config.h runs the same vanes trailing, for comparison.
 
 4. **Small feed lands closer.** At 165 RPM a 3 mm pellet lands 0.63 m out and a 0.5 mm crumble 0.38 m, because air slows small pieces more. Speed that lands each size midway: 0.5 mm crumble: 324 RPM (more than this motor gives), 1.6 mm (1/16 in): 170 RPM, 2.4 mm (3/32 in): 162 RPM, 3 mm: 159 RPM. Set the disc speed with the feed in use.
 
 5. **Pellets on the flat of the disc do not move below about 94 RPM.** Friction and the vane's push hold them until then. Pellets that land on the cone slide off it at any speed: its 40° slope is steeper than the 25° sliding angle.
 
-6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.1 s once the shutter is open. The firmware keeps the shutter open 2.5 s and spins 2.5 s more, which is ample; the disc test can shorten both.
+6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.7 s once the shutter is open. The firmware keeps the shutter open 2.5 s and spins 2.5 s more, which is ample; the disc test can shorten both.
 
 7. **A slot fills a pocket fast enough.** A pocket of 3.1 g fills in about 119 ms or less for pellets; the wheel takes 1.1 s per turn. The slot is 10 mm wide at its inner end (3.4 widths of a 3 mm pellet) and a 14 mm circle fits in it. The flow formula is for free-flowing grains. A 0.5 mm crumble can stick together and bridge, which the formula does not see: test it with real crumble.
 
@@ -29,6 +29,10 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 10. **Hung from one line, the feeder turns when the disc starts.** Nothing stops it turning about the rod. With the disc at 165 RPM the feeder turns the other way at about 14 RPM empty and 9 RPM full, and stops when the disc stops. That winds the line. Two lines to the eye, or a hook that cannot turn, hold it still.
 
 11. **A round takes about 29 s** (10 turns of the wheel), and a feeding 5.5 min for three rounds or 12.9 min for six, with 120 s between rounds. Watch how long the fish take to clear one round and set the gap to that. Sinking feed (AquaMax 300) needs a shorter gap than floating feed.
+
+12. **The disc must be driven while a round leaves.** One round carries off 100 % of the angular momentum the disc holds at 165 RPM. Through 24 mm mouths it leaves in 0.5 to 0.7 s, and for that time the motor must give about 51 mN·m more than the 50 mN·m the bearings take. Through the earlier 44 mm mouths it left in about 0.1 s, faster than any motor this size can answer.
+
+13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a fixed duty gives: from 108 to 214 RPM with no feed, which lands a pellet 0.40 to 0.78 m out. With the Hall switch and the firmware's loop, the middle 80 % of a round lands 0.51 to 0.64 m out across the same range (target 0.61 m), and 0.58 to 0.63 m at best with the boost the firmware adds when it opens the shutter. Holding 165 RPM takes 0.34 to 0.88 A; a jammed disc would draw 3.9 A, which the driver limits to 1.47 A. Details in section 6.
 
 ## Measure these first
 
@@ -44,7 +48,7 @@ How far the landing point moves when one input changes (165 RPM, disc 30 cm up, 
 | Air drag of the pellet's shape, ±50 % | 0.64 to 0.59 m | 5 cm |
 | Pellet size, 1.6 mm to 3 mm | 0.59 to 0.63 m | 4 cm |
 | Pellet density, ±20 % | 0.60 to 0.62 m | 2 cm |
-| Where in the hole the pellet falls, inner to outer edge | 0.61 to 0.60 m | 2 cm |
+| Where in the hole the pellet falls, inner to outer edge | 0.61 to 0.61 m | 1 cm |
 
 ## 1. Feed budget
 
@@ -65,10 +69,10 @@ Half a bucket is 371 g, or 3.0 rounds of 123 g. Rounds per feeding to give a sha
 
 | Feed | Flow through one slot | Time to fill one pocket | Slot's inner end | Tray empties in |
 |---|---|---|---|---|
-| 0.5 mm crumble | 48 g/s | 65 ms | 20.2 widths | 0.10 s |
-| 1.6 mm (1/16 in) | 37 g/s | 83 ms | 6.3 widths | 0.11 s |
-| 2.4 mm (3/32 in) | 31 g/s | 101 ms | 4.2 widths | 0.11 s |
-| 3 mm | 26 g/s | 119 ms | 3.4 widths | 0.12 s |
+| 0.5 mm crumble | 48 g/s | 65 ms | 20.2 widths | 0.45 s |
+| 1.6 mm (1/16 in) | 37 g/s | 83 ms | 6.3 widths | 0.54 s |
+| 2.4 mm (3/32 in) | 31 g/s | 101 ms | 4.2 widths | 0.61 s |
+| 3 mm | 26 g/s | 119 ms | 3.4 widths | 0.68 s |
 
 ## 3. On the disc
 
@@ -86,8 +90,8 @@ The vanes each way, each at the speed that lands its feed midway:
 
 | Vanes | Disc speed | Directions that get feed | Thinnest direction, share of even |
 |---|---|---|---|
-| leading 25° (as drawn) | 165 RPM | 100 % | 65 % |
-| trailing 25° (the other way) | 205 RPM | 67 % | 1 % |
+| leading 25° (as drawn) | 165 RPM | 83 % | 32 % |
+| trailing 25° (the other way) | 205 RPM | 44 % | 0 % |
 
 ![Top view of the tank: one round with the vanes each way](output/tank_coverage.png)
 
@@ -123,6 +127,37 @@ By feed size, with the disc 30 cm above the water:
 
 Reaching 165 RPM in 1.5 s takes 29 mN·m, which the hanger has to hold if the feeder is not to turn.
 
+## 6. Disc drive
+
+Motor at its own shaft: 2.18 Ω, 0.0690 V·s/rad, 0.0555 N·m/A. Every N·m of load at the disc costs 672 RPM at a fixed duty. Disc inertia 2.02 g·m² (from the CAD mass; weigh the print). The motor's own rotor adds flywheel effect that is not counted.
+
+| Bearing drag | Motor volts for the run speed | Amps | Duty at low / 7.4 V / full battery |
+|---|---|---|---|
+| low, 20 mN·m | 4.33 V | 0.34 A | 66 % / 58 % / 52 % |
+| mid, 50 mN·m | 4.76 V | 0.54 A | 72 % / 64 % / 57 % |
+| high, 100 mN·m | 5.49 V | 0.88 A | 83 % / 74 % / 65 % |
+
+Fastest the disc turns at full duty with mid drag: 248 RPM at 6.6 V, 284 RPM at 7.4 V, 330 RPM at 8.4 V.
+
+One round, simulated at the four corners of battery (low, full) and drag (low, high):
+
+| Round leaves over | Control | Lowest speed | Middle 80 % of the round lands | Peak current |
+|---|---|---|---|---|
+| 0.10 s | fixed duty | 61 to 113 RPM | 0.12 to 0.78 m | 1.47 A |
+| 0.10 s | duty scaled by battery volts | 74 to 98 RPM | 0.12 to 0.68 m | 1.45 A |
+| 0.10 s | speed loop | 83 to 89 RPM | 0.12 to 0.63 m | 1.47 A |
+| 0.10 s | speed loop + boost at release | 89 to 114 RPM | 0.35 to 0.63 m | 1.47 A |
+| 0.68 s | fixed duty | 92 to 178 RPM | 0.19 to 0.73 m | 1.15 A |
+| 0.68 s | duty scaled by battery volts | 110 to 154 RPM | 0.41 to 0.64 m | 1.09 A |
+| 0.68 s | speed loop | 135 to 144 RPM | 0.51 to 0.64 m | 1.47 A |
+| 0.68 s | speed loop + boost at release | 154 to 165 RPM | 0.58 to 0.63 m | 1.47 A |
+| 2.50 s | fixed duty | 103 to 203 RPM | 0.38 to 0.75 m | 1.11 A |
+| 2.50 s | duty scaled by battery volts | 125 to 175 RPM | 0.46 to 0.65 m | 1.08 A |
+| 2.50 s | speed loop | 149 to 158 RPM | 0.57 to 0.62 m | 1.47 A |
+| 2.50 s | speed loop + boost at release | 154 to 165 RPM | 0.59 to 0.62 m | 1.47 A |
+
+The boost row assumes the firmware knows exactly when and how fast the feed leaves, which it will not: treat it as the best case. `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are this model's numbers (0.0217 V per RPM, 1.16 V, 0.74 V); `tests/test_feed_model.py` fails if they drift apart.
+
 ## Inputs
 
 | Input | Value | Source | Note |
@@ -145,12 +180,21 @@ Reaching 165 RPM in 1.5 s takes 29 mN·m, which the hanger has to hold if the fe
 | cone_radius | 0.06 m | CAD | the cone's foot |
 | cone_deg | 40 deg | CAD | the cone's slope |
 | drop_radius | 0.066 m | CAD | centre of each of the four holes under the tray |
-| drop_d | 0.044 m | CAD | funnel mouth; feed lands within this circle |
+| drop_d | 0.024 m | CAD | funnel mouth; feed lands within this circle |
 | round_grams | 123 g | firmware | one round, dosed by weight in the tray |
 | step_grams | 12.4 g | firmware | one 45 degree turn of the wheel: four pockets |
 | disc_height | 0.3 m | ASSUMPTION | disc above the water; the model recommends a range |
-| rpm_min | 100 RPM | datasheet | BOM 2.1: 100 to 300 RPM geared DC motor |
-| rpm_max | 300 RPM | datasheet | BOM 2.1 |
+| motor_rpm_12v | 1600 RPM | datasheet | Pololu 37D 6.25:1, item 4747: its own shaft, no load, 12 V |
+| motor_stall_nm | 0.294 N·m | datasheet | 3.0 kg·cm at 12 V, extrapolated by Pololu |
+| motor_stall_a | 5.5 A | datasheet | at 12 V |
+| motor_noload_a | 0.2 A | datasheet | at 12 V |
+| gear_ratio | 3  | CAD | the disc turns this much slower than the motor's shaft |
+| gear_efficiency | 0.9  | ASSUMPTION | one dry resin spur mesh |
+| seal_drag | 0.05 N·m | ASSUMPTION | two 6805-2RS bearings with contact seals; 0.02 to 0.10 tried. Measure with a spring scale |
+| vane_drag_cd | 1.5  | ASSUMPTION | air drag coefficient of a vane |
+| battery_low | 6.6 V | firmware | dispensing locks out below this |
+| battery_full | 8.4 V | datasheet | two lithium-ion cells |
+| current_limit | 1.47 A | datasheet | DRV8874 carrier, R3 = 10 k, SLEEP at 3.3 V: 1.65 V over 1.13 V per A |
 | disc_mass | 0.28 kg | CAD | spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print |
 | feeder_mass_empty | 4.9 kg | CAD | 3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it |
 | feeder_gyration | 0.08 m | ASSUMPTION | radius of gyration of the feeder about the rod; most mass is near 0.09 m |

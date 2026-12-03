@@ -20,6 +20,17 @@ namespace {
   bool   stepperOn = false;
   int8_t lastDir   = 0;
 
+  // Disc tachometer: the time of each of the last DISC_MAGNETS + 1 pulses, newest last.
+  volatile uint32_t tachEdge[DISC_MAGNETS + 1] = {0};
+  volatile uint32_t tachCount = 0;
+  void IRAM_ATTR onTach() {
+    uint32_t now = micros();
+    if (tachCount && now - tachEdge[DISC_MAGNETS] < TACH_DEBOUNCE_US) return;
+    for (int i = 0; i < DISC_MAGNETS; i++) tachEdge[i] = tachEdge[i + 1];
+    tachEdge[DISC_MAGNETS] = now;
+    tachCount = tachCount + 1;
+  }
+
   const int PWM_CHANNEL = 0, PWM_FREQ = 20000, PWM_BITS = 8;
   const int SERVO_CHANNEL = 1, SERVO_FREQ = 50, SERVO_BITS = 16;
   uint32_t servoDuty(int us) { return (uint32_t)us * 65535UL / 20000UL; }   // 20 ms period
@@ -32,6 +43,12 @@ void hal_begin() {
   pinMode(PIN_HOME_SENSOR, INPUT_PULLUP);
   pinMode(PIN_BATTERY_ADC, INPUT);
   analogSetPinAttenuation(PIN_BATTERY_ADC, ADC_11db);   // ~0 to 3.1 V range
+  pinMode(PIN_MOTOR_SLEEP, OUTPUT); digitalWrite(PIN_MOTOR_SLEEP, LOW);     // driver asleep until the disc runs
+  pinMode(PIN_MOTOR_DIR,   OUTPUT); digitalWrite(PIN_MOTOR_DIR, DISC_FORWARD ? HIGH : LOW);
+  pinMode(PIN_MOTOR_CS, INPUT);
+  analogSetPinAttenuation(PIN_MOTOR_CS, ADC_11db);
+  pinMode(PIN_DISC_TACH, INPUT_PULLUP);                                      // R8 pulls it up as well
+  attachInterrupt(digitalPinToInterrupt(PIN_DISC_TACH), onTach, FALLING);
 
   // Arduino core 3.x replaced the channel-based LEDC API with a pin-based one.
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -72,8 +89,31 @@ void hal_shutter(bool open) {
   ledcWrite(SERVO_CHANNEL, duty);
 #endif
 }
+void hal_motorForward(bool forward) { digitalWrite(PIN_MOTOR_DIR, forward ? HIGH : LOW); }
+
+uint32_t hal_discPulses() { return tachCount; }
+
+float hal_discRpm() {
+  uint32_t edge[DISC_MAGNETS + 1], count;
+  noInterrupts();
+  for (int i = 0; i <= DISC_MAGNETS; i++) edge[i] = tachEdge[i];
+  count = tachCount;
+  interrupts();
+  if (count < 2 || micros() - edge[DISC_MAGNETS] > 500000UL) return 0.0f;   // stopped, or no pulse yet
+  uint32_t n = min<uint32_t>(count - 1, DISC_MAGNETS);                        // intervals in hand, up to one turn
+  uint32_t span = edge[DISC_MAGNETS] - edge[DISC_MAGNETS - n];
+  return span ? 60.0e6f * n / DISC_MAGNETS / span : 0.0f;
+}
+
+float hal_motorAmps() {
+  uint32_t mv = 0;
+  for (int i = 0; i < 8; i++) mv += analogReadMilliVolts(PIN_MOTOR_CS);
+  return mv / 8 / 1000.0f * MOTOR_AMPS_PER_VOLT;
+}
+
 void hal_motorSetDuty(uint8_t percent) {
   if (percent > 100) percent = 100;
+  digitalWrite(PIN_MOTOR_SLEEP, percent ? HIGH : LOW);
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   ledcWrite(PIN_MOTOR_PWM, (uint32_t)percent * 255 / 100);
 #else

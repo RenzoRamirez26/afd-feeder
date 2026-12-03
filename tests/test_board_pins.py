@@ -1,7 +1,8 @@
 """The carrier board and the firmware must agree on every pin.
 
 Rev A of the board had two scale sockets and no servo header while the firmware had moved to one scale and a
-servo. These tests read the board generator, the generated KiCad board and config.h, and fail if they drift apart.
+servo. Rev C adds the disc's driver, its current sense and the Hall switch that reads the disc's speed.
+These tests read the board generator, the generated KiCad board and config.h, and fail if they drift apart.
 """
 
 import importlib.util
@@ -14,6 +15,10 @@ CONFIG = ROOT / "software" / "firmware" / "afd_firmware" / "config.h"
 
 FIRMWARE_TO_NET = {  # the firmware's name for a pin, and the board net that must reach that GPIO
     "PIN_MOTOR_PWM": "MOTOR_PWM",
+    "PIN_MOTOR_DIR": "MOTOR_DIR",
+    "PIN_MOTOR_SLEEP": "MOTOR_SLEEP",
+    "PIN_MOTOR_CS": "MOTOR_CS",
+    "PIN_DISC_TACH": "DISC_TACH",
     "PIN_STEPPER_STEP": "STEP",
     "PIN_STEPPER_DIR": "DIR",
     "PIN_STEPPER_EN": "STEP_EN",
@@ -82,6 +87,22 @@ def test_one_scale_and_a_servo_header():
     assert [net for _, _, net in parts["C6"][1]] == ["5V", "GND"]
 
 
+def test_the_disc_driver_limits_current_and_reports_it():
+    """One H-bridge with a current limit for the disc motor; no bare MOSFET stage. The limit and the sense scale
+    are what the firmware's MOTOR_AMPS_PER_VOLT and the model's 1.5 A assume."""
+    gen = generator()
+    parts = {ref: (value, pins) for ref, value, _, pins, _ in gen.PARTS}
+    assert "Q1" not in parts and "D1" not in parts, "the MOSFET stage is back"
+    driver = {name: net for _, name, net in parts["U8"][1]}
+    assert driver["EN"] == "MOTOR_PWM" and driver["PH"] == "MOTOR_DIR" and driver["SLEEP"] == "MOTOR_SLEEP"
+    assert driver["PMODE"] == "GND", "PMODE low selects phase/enable: duty maps straight to motor voltage"
+    assert {driver["OUT1"], driver["OUT2"]} == {net for _, _, net in parts["J2"][1]} == {"MOTOR_A", "MOTOR_B"}
+    assert parts["R3"][0] == "10k" and [net for _, _, net in parts["R3"][1]] == [driver["VREF"], "GND"]
+    assert [net for _, _, net in parts["R7"][1]] == [driver["CS"], "MOTOR_CS"]
+    assert [net for _, _, net in parts["J7"][1]] == ["3V3", "GND", "DISC_TACH"]
+    assert [net for _, _, net in parts["R8"][1]] == ["3V3", "DISC_TACH"], "the Hall switch is open-collector"
+
+
 def test_the_generated_board_matches_its_generator():
     """The committed .kicad_pcb must be the generator's output: every pad of every part on its net."""
     gen = generator()
@@ -95,4 +116,4 @@ def test_the_generated_board_matches_its_generator():
             seen[ref] = {num: net or None for num, net in pads}
     want = {ref: {num: net for num, _, net in pins} for ref, _, _, pins, _ in gen.PARTS}
     assert seen == want
-    assert '(rev "B")' in text and "HX2_" not in text
+    assert '(rev "C")' in text and "HX2_" not in text and "Q1_GATE" not in text

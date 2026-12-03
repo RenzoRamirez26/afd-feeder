@@ -67,7 +67,8 @@ the page switches to a built-in demo mode so it still shows something.
    code for http://afd.local; print it and stick it on the feeder.
 
 In this mode the Serial Monitor accepts single-letter commands:
-`r` refill hopper, `e` empty hopper, `j` arm a jam for the next cycle, `b` set the battery low.
+`r` refill hopper, `e` empty hopper, `j` arm a jam for the next cycle, `b` set the battery low,
+`d` jam the disc, `t` unplug or replug the disc's Hall switch.
 
 If the board cannot join your Wi-Fi it starts its own network, `TankFeeder-Setup`,
 and serves the dashboard at http://192.168.4.1.
@@ -79,7 +80,13 @@ Set `SIMULATE_HARDWARE 0` and install **HX711** (Bogdan Necula) and **RTClib**
 alone with the bench tests in the project plan. Calibration values to replace:
 
 - `SCALE_FACTOR` in `hal_real.cpp`: counts per gram from a known mass.
-- `MOTOR_DUTY_MAX`, `MOTOR_RUN_MS` in `config.h`: from the throw test.
+- `DISC_RPM` and `MOTOR_RUN_MS` in `config.h`: from the throw test. The firmware measures the disc with a Hall
+  switch and holds `DISC_RPM`; it opens the shutter only once the disc is within 10 % of it.
+- `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET`, `DISC_BOOST_VOLTS`: the model's figures for the motor and bearings
+  (`docs/model/RESULTS.md`, section 6). Replace them with a bench run: note the duty that holds two speeds.
+  `DISC_KP`, `DISC_KI`: tune so the speed recovers within about half a second of a round leaving.
+- `MOTOR_JAM_AMPS`: just under the driver's current limit. Check it against a stalled disc.
+- `DISC_FORWARD`: 1 runs the vanes leading. Set it to 0 to compare trailing vanes.
 - `STEPS_PER_INDEX`: 512 assumes four pockets at 90 degrees.
 - `BATTERY_DIVIDER` and the ADC calibration in `hal_batteryVolts()`.
 
@@ -89,7 +96,7 @@ The dashboard, the simulator and the firmware all use this. Keep them in step.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/status` | | `{sim, time, levelPct, hopperGrams, portionGrams, lastDispense, nextDispense, battery, batteryLow, rtcSynced, dispensing, phase, lastError, schedule}` |
+| GET | `/api/status` | | `{sim, time, levelPct, hopperGrams, portionGrams, lastDispense, nextDispense, battery, batteryLow, rtcSynced, dispensing, phase, lastError, schedule, discRpm, discTargetRpm}` |
 | POST | `/api/dispense` | | `{ok}` or 409 `{ok:false, error}` |
 | GET | `/api/schedule` | | `[{time:"HH:MM", on:true}, ...]` |
 | POST | `/api/schedule` | the same list | `{ok}` or 400 |

@@ -25,6 +25,7 @@ STATUS_FIELDS = {
     "hopperFullGrams": (int, float), "lastRefill": (str, type(None)), "roundGrams": (int, float),
     "portionGrams": (int, float), "trayGrams": (int, float, type(None)), "lastDispense": (str, type(None)),
     "nextDispense": (str, type(None)), "battery": (int, float), "batteryLow": bool,
+    "discRpm": (int, float, type(None)), "discTargetRpm": (int, float),
     "rtcSynced": bool, "dispensing": bool, "phase": (str, type(None)),
     "lastError": (str, type(None)), "schedule": list,
     "roundsLeft": int, "feedingsLeft": int, "refillBy": (str, type(None)), "refillNeeded": bool,
@@ -129,6 +130,14 @@ def test_a_round_is_dosed_by_weight_and_comes_off_the_count(sim):
     assert abs(s["portionGrams"] - ROUND) <= STEP / 2 + 2
     assert abs(s["trayGrams"]) < 0.5
     assert abs((before - s["hopperGrams"]) - s["portionGrams"]) < 1, "the count drops by what the tray weighed"
+
+
+def test_the_disc_speed_of_the_last_round_is_reported_against_its_target(sim):
+    assert call(sim, "/api/status")[1]["discTargetRpm"] == 165
+    call(sim, "/api/dispense", "POST")
+    s = wait_idle(sim)
+    assert s["discRpm"] is not None, "a round has run, so the disc's speed while it left is known"
+    assert abs(s["discRpm"] - s["discTargetRpm"]) <= 0.1 * s["discTargetRpm"], "the speed loop holds the disc within 10 %"
 
 
 def test_a_feeding_of_three_rounds_carries_the_shortfall_forward(sim):

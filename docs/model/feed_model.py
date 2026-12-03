@@ -93,8 +93,27 @@ INPUTS = {
     "round_grams": (FW["PORTION_GRAMS_NOMINAL"], "g", "firmware", "one round, dosed by weight in the tray"),
     "step_grams": (FW["STEP_GRAMS_NOMINAL"], "g", "firmware", "one 45 degree turn of the wheel: four pockets"),
     "disc_height": (0.30, "m", "ASSUMPTION", "disc above the water; the model recommends a range"),
-    "rpm_min": (100.0, "RPM", "datasheet", "BOM 2.1: 100 to 300 RPM geared DC motor"),
-    "rpm_max": (300.0, "RPM", "datasheet", "BOM 2.1"),
+    "motor_rpm_12v": (1600.0, "RPM", "datasheet", "Pololu 37D 6.25:1, item 4747: its own shaft, no load, 12 V"),
+    "motor_stall_nm": (0.294, "N·m", "datasheet", "3.0 kg·cm at 12 V, extrapolated by Pololu"),
+    "motor_stall_a": (5.5, "A", "datasheet", "at 12 V"),
+    "motor_noload_a": (0.2, "A", "datasheet", "at 12 V"),
+    "gear_ratio": (
+        CAD["DISC_GEAR_T"] / CAD["DISC_PINION_T"],
+        "",
+        "CAD",
+        "the disc turns this much slower than the motor's shaft",
+    ),
+    "gear_efficiency": (0.9, "", "ASSUMPTION", "one dry resin spur mesh"),
+    "seal_drag": (
+        0.05,
+        "N·m",
+        "ASSUMPTION",
+        "two 6805-2RS bearings with contact seals; 0.02 to 0.10 tried. Measure with a spring scale",
+    ),
+    "vane_drag_cd": (1.5, "", "ASSUMPTION", "air drag coefficient of a vane"),
+    "battery_low": (FW["BATTERY_LOW_VOLTS"], "V", "firmware", "dispensing locks out below this"),
+    "battery_full": (8.4, "V", "datasheet", "two lithium-ion cells"),
+    "current_limit": (1.47, "A", "datasheet", "DRV8874 carrier, R3 = 10 k, SLEEP at 3.3 V: 1.65 V over 1.13 V per A"),
     "disc_mass": (0.28, "kg", "CAD", "spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print"),
     "feeder_mass_empty": (4.9, "kg", "CAD", "3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it"),
     "feeder_gyration": (0.08, "m", "ASSUMPTION", "radius of gyration of the feeder about the rod; most mass is near 0.09 m"),
@@ -109,6 +128,7 @@ P.tank_radius = P.tank_diameter / 2
 P.mu = math.tan(math.radians(P.slide_deg))
 P.r_limit = P.tank_radius - P.wall_margin
 P.r_target = P.tank_radius * P.target_fraction
+P.rpm_min = 0.0  # the speed loop can hold any speed below the top one
 DROP_ANGLES = (45.0, 135.0, 225.0, 315.0)  # the four holes (OUTLETS in rod_feeder.py)
 
 
@@ -409,6 +429,67 @@ def spinup_torque(rpm):
     return disc_inertia() * rpm * 2 * math.pi / 60 / (FW["MOTOR_RAMP_MS"] / 1000)
 
 
+# -------------------------------------------------------------- 6b. disc drive --
+RPM = 2 * math.pi / 60
+
+
+WIDE_MOUTH = 0.044  # m: the funnel mouths before they were narrowed to slow the release
+DRAGS = {"low": 0.02, "mid": 0.05, "high": 0.10}  # bearing seal drag, N m: the range tried
+
+
+def motor():
+    """Winding resistance (ohm), back-EMF constant (V s/rad) and torque constant (N m/A) at the motor's own shaft.
+    The torque constant is smaller than the back-EMF constant by the gearbox's loss."""
+    ohm = 12.0 / P.motor_stall_a
+    ke = (12.0 - P.motor_noload_a * ohm) / (P.motor_rpm_12v * RPM)
+    kt = P.motor_stall_nm / (P.motor_stall_a - P.motor_noload_a)
+    return ohm, ke, kt
+
+
+def vane_air_torque(rpm):
+    r0, r1 = CAD["VANE_R0"] / 1000, P.vane_end
+    return CAD["VANES"] * 0.5 * 1.2 * P.vane_drag_cd * CAD["VANE_H"] / 1000 * (rpm * RPM) ** 2 * (r1**4 - r0**4) / 4
+
+
+def drive_volts(rpm, load):
+    """Mean motor volts, and amps, that hold a disc speed against a load torque at the disc."""
+    ohm, ke, kt = motor()
+    amps = P.motor_noload_a + load / (P.gear_ratio * P.gear_efficiency * kt)
+    return ke * rpm * P.gear_ratio * RPM + ohm * amps, amps
+
+
+def drive_torque(rpm, volts, limit=None):
+    """Torque at the disc, and amps, at a disc speed and mean motor volts; the driver may cap the amps."""
+    ohm, ke, kt = motor()
+    amps = (volts - ke * rpm * P.gear_ratio * RPM) / ohm
+    if limit is not None:
+        amps = max(-limit, min(limit, amps))
+    return kt * (amps - P.motor_noload_a) * P.gear_ratio * P.gear_efficiency, amps
+
+
+def disc_top_rpm(volts, drag=None):
+    """Fastest the disc turns at these motor volts, with no feed on it."""
+    drag = P.seal_drag if drag is None else drag
+    lo, hi = 0.0, 1200.0
+    for _ in range(60):
+        mid = (lo + hi) / 2
+        lo, hi = (mid, hi) if drive_torque(mid, volts)[0] > drag + vane_air_torque(mid) else (lo, mid)
+    return lo
+
+
+def disc_only_inertia():
+    return 0.5 * P.disc_mass * P.disc_radius**2
+
+
+def round_momentum_share(rpm):
+    """Angular momentum one round carries off, as a share of what the disc holds at that speed."""
+    _, _, vt, _ = vane_exit(rpm, P.drop_radius)
+    return P.round_grams / 1000 * float(vt) * P.vane_end / (disc_only_inertia() * rpm * RPM)
+
+
+P.rpm_max = disc_top_rpm(P.battery_low)  # what the motor can hold on a low battery, through the gears
+
+
 # -------------------------------------------------------------- 7. sensitivity --
 def sensitivity(rpm=None):
     rpm = rpm_for_radius() if rpm is None else rpm
@@ -599,6 +680,9 @@ def results():
     r.band = np.percentile(rad, [10, 50, 90])
     r.farthest = float(rad.max())
     r.share, r.thinnest = share_of_circle(x, y), thinnest_direction(x, y)
+    drawn, P.drop_d = P.drop_d, WIDE_MOUTH  # the same ring through the wider mouths the design had before
+    r.thinnest_wide = thinnest_direction(*ring(r.rpm_run, n=3000, seed=1)[:2])
+    P.drop_d = drawn
     r.lean = {}  # the vanes as drawn, and the other way, each at the speed that lands its feed midway
     lags = (P.vane_lag_deg, -P.vane_lag_deg) if P.vane_lag_deg else (0.0,)
     for lag in lags:
@@ -610,6 +694,13 @@ def results():
     r.periods = {length: swing_period(length) for length in (0.5, 1.0, 2.0)}
     r.counter = {name: counter_turn_rpm(r.rpm_run, kg) for name, kg in (("empty", 0.0), ("full", r.hopper_kg))}
     r.torque = spinup_torque(r.rpm_run)
+    r.momentum_share = round_momentum_share(r.rpm_run)
+    r.release_s = {d: r.hole_s[d] for d in SIZES}
+    r.top_rpm = {v: disc_top_rpm(v) for v in (P.battery_low, 7.4, P.battery_full)}
+    r.hold = {name: drive_volts(r.rpm_run, drag + vane_air_torque(r.rpm_run)) for name, drag in DRAGS.items()}
+    import disc_drive  # imported here: it imports this module
+
+    r.drive = disc_drive.results(r.rpm_run)
     r.sens_base, r.sens = sensitivity(r.rpm_run)
     return r
 
@@ -633,18 +724,22 @@ def write_report(r):
     w(
         f"1. **Aim for the middle of the tank.** Midway between the feeder and the wall is {P.r_target:.2f} m out. "
         f"With the disc {cm:.0f} cm above the water, a {P.pellet_d * 1000:.0f} mm pellet lands there at about "
-        f"{r.rpm_run:.0f} RPM, inside the motor's {P.rpm_min:.0f} to {P.rpm_max:.0f} RPM range. The hanging height is "
-        f"free: {speeds}. The firmware runs one disc speed, which is all this needs. The board has no tachometer, "
-        "so set the motor's duty on the bench until the feed lands midway.\n"
+        f"{r.rpm_run:.0f} RPM. The motor turns the disc through {P.gear_ratio:.0f}:1 gears and can hold up to "
+        f"{P.rpm_max:.0f} RPM on a low battery. The hanging height is free: {speeds}. The firmware runs one disc "
+        "speed and holds it with a Hall switch on the disc gear (items 12 and 13).\n"
     )
     names = list(r.lean)
     now, before = r.lean[names[0]], r.lean[names[-1]]
     w(
-        f"2. **The feed lands in a full ring.** Feed drops at four fixed points. With the vanes {names[0]}, each "
+        f"2. **The feed lands in {'a full ring' if now['share'] > 0.99 else 'a ring, thinner in places'}.** "
+        f"Feed drops at four fixed points. With the vanes {names[0]}, each "
         f"point's feed is spread over more than a quarter turn, so the four overlap: {now['share'] * 100:.0f} % of the "
         f"directions round the feeder get feed, and the thinnest direction gets {now['thinnest'] * 100:.0f} % of an "
         f"even share. The band is {r.band[0]:.2f} to {r.band[2]:.2f} m out, and the farthest pellet lands "
-        f"{(P.tank_radius - r.farthest) * 100:.0f} cm short of the wall.\n"
+        f"{(P.tank_radius - r.farthest) * 100:.0f} cm short of the wall. The funnel mouths are "
+        f"{P.drop_d * 1000:.0f} mm so that a round leaves slowly enough for the motor (item 12); wider mouths spread "
+        f"each drop point's feed more evenly ({WIDE_MOUTH * 1000:.0f} mm gave {r.thinnest_wide * 100:.0f} % "
+        "in the thinnest direction).\n"
     )
     if len(names) > 1:
         w(
@@ -655,8 +750,8 @@ def write_report(r):
         )
     w(
         f"3. **Leading vanes strike the feed harder.** At {r.rpm_run:.0f} RPM a vane meets the outermost feed at "
-        f"{r.strike:.1f} m/s. That is slow, but check for broken pellets in the disc test. Swapping the disc motor's "
-        "two wires runs the same vanes trailing, for comparison.\n"
+        f"{r.strike:.1f} m/s. That is slow, but check for broken pellets in the disc test. Setting DISC_FORWARD to 0 "
+        "in config.h runs the same vanes trailing, for comparison.\n"
     )
 
     def midway(d):
@@ -713,6 +808,26 @@ def write_report(r):
         f"{r.feeding_s[3] / 60:.1f} min for three rounds or {r.feeding_s[6] / 60:.1f} min for six, with "
         f"{FW['ROUND_GAP_S']:.0f} s between rounds. Watch how long the fish take to clear one round and set the gap to that. "
         "Sinking feed (AquaMax 300) needs a shorter gap than floating feed.\n"
+    )
+
+    drv = r.drive
+    slowest = max(r.release_s[x] for x in SIZES)
+    w(
+        f"12. **The disc must be driven while a round leaves.** One round carries off {r.momentum_share * 100:.0f} % of "
+        f"the angular momentum the disc holds at {r.rpm_run:.0f} RPM. Through {P.drop_d * 1000:.0f} mm mouths it "
+        f"leaves in {min(r.release_s.values()):.1f} to {slowest:.1f} s, and for that time the motor must give about "
+        f"{drv.feed_torque * 1000:.0f} mN·m more than the {P.seal_drag * 1000:.0f} mN·m the bearings take. Through the "
+        f"earlier 44 mm mouths it left in about 0.1 s, faster than any motor this size can answer.\n"
+    )
+    w(
+        "13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a "
+        f"fixed duty gives: from {drv.fixed_rpm[0]:.0f} to {drv.fixed_rpm[1]:.0f} RPM with no feed, which lands a pellet "
+        f"{drv.fixed_land[0]:.2f} to {drv.fixed_land[1]:.2f} m out. With the Hall switch and the firmware's loop, the "
+        f"middle 80 % of a round lands {drv.loop_land[0]:.2f} to {drv.loop_land[1]:.2f} m out across the same range "
+        f"(target {P.r_target:.2f} m), and {drv.boost_land[0]:.2f} to {drv.boost_land[1]:.2f} m at best with the boost the "
+        f"firmware adds when it opens the shutter. Holding {r.rpm_run:.0f} RPM takes {r.hold['low'][1]:.2f} to "
+        f"{r.hold['high'][1]:.2f} A; a jammed disc would draw {P.battery_full / motor()[0]:.1f} A, which the driver "
+        f"limits to {P.current_limit:.2f} A. Details in section 6.\n"
     )
 
     w("## Measure these first\n")
@@ -790,6 +905,35 @@ def write_report(r):
     w(
         f"\nReaching {r.rpm_run:.0f} RPM in {FW['MOTOR_RAMP_MS'] / 1000:.1f} s takes {r.torque * 1000:.0f} mN·m, "
         "which the hanger has to hold if the feeder is not to turn.\n"
+    )
+
+    w("## 6. Disc drive\n")
+    ohm, ke, kt = motor()
+    w(
+        f"Motor at its own shaft: {ohm:.2f} Ω, {ke:.4f} V·s/rad, {kt:.4f} N·m/A. Every N·m of load at the disc costs "
+        f"{drv.droop:.0f} RPM at a fixed duty. Disc inertia {disc_only_inertia() * 1e3:.2f} g·m² (from the CAD mass; weigh "
+        "the print). The motor's own rotor adds flywheel effect that is not counted.\n"
+    )
+    w("| Bearing drag | Motor volts for the run speed | Amps | Duty at low / 7.4 V / full battery |")
+    w("|---|---|---|---|")
+    for name, (volts, amps) in r.hold.items():
+        duties = " / ".join(f"{volts / b * 100:.0f} %" for b in (P.battery_low, 7.4, P.battery_full))
+        w(f"| {name}, {DRAGS[name] * 1000:.0f} mN·m | {volts:.2f} V | {amps:.2f} A | {duties} |")
+    tops = ", ".join(f"{rpm:.0f} RPM at {v:.1f} V" for v, rpm in r.top_rpm.items())
+    w(f"\nFastest the disc turns at full duty with mid drag: {tops}.\n")
+    w("One round, simulated at the four corners of battery (low, full) and drag (low, high):\n")
+    w("| Round leaves over | Control | Lowest speed | Middle 80 % of the round lands | Peak current |")
+    w("|---|---|---|---|---|")
+    for row in drv.table:
+        w(
+            f"| {row['release']:.2f} s | {row['label']} | {row['low'][0]:.0f} to {row['low'][1]:.0f} RPM | "
+            f"{row['land'][0]:.2f} to {row['land'][1]:.2f} m | {row['amps']:.2f} A |"
+        )
+    w(
+        "\nThe boost row assumes the firmware knows exactly when and how fast the feed leaves, which it will not: "
+        "treat it as the best case. `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are "
+        f"this model's numbers ({drv.volts_per_rpm:.4f} V per RPM, {drv.volts_offset:.2f} V, {drv.boost_volts:.2f} V); "
+        "`tests/test_feed_model.py` fails if they drift apart.\n"
     )
 
     w("## Inputs\n")

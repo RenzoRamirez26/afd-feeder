@@ -1,6 +1,6 @@
 /*
   Automated Food Dispenser (AFD) — ESP32 firmware
-  Doc No. AFD-003  Rev. C  (rod layout: feed wheel, weigh tray, shutter)
+  Doc No. AFD-003  Rev. D  (rod layout: feed wheel, weigh tray, shutter; disc speed held by a loop)
 
   What it does:
     - Joins Wi-Fi (falls back to its own access point "TankFeeder-Setup")
@@ -15,6 +15,10 @@
       to HOPPER_FULL_GRAMS, every gram the tray weighs comes off it, and the count survives a reboot
     - Warns when the hopper will not last until the next refill (Thursday, REFILL_WDAY) plus one spare
       feeding, so a short fill is caught on Friday, before the unattended weekend
+    - HOLDS THE DISC'S SPEED: a Hall switch times the disc, and a loop sets the motor's duty to keep DISC_RPM
+      whatever the battery and the bearings do, with a boost while the round leaves. The shutter opens only once
+      the disc is up to speed. If the switch gives no pulse the round still goes out, at the model's duty, and
+      the dashboard says so; a jammed disc (motor at its current limit, disc slow) stops the cycle
     - Detects a jammed wheel (backs off and retries JAM_RETRIES times first) and an empty or bridged
       hopper (turns that add no weight), locks out on low battery, persists the schedule
     - Keeps 24 h of history in RAM (1440 one-minute samples of hopper grams and battery,
@@ -66,6 +70,15 @@ uint32_t  lastStepUs   = 0;
 uint8_t   jamRetries   = 0;     // back-off attempts used in this turn of the wheel
 bool      leftHome     = false; // the magnet we started on has left S1, so the wheel really moved
 uint8_t   motorDuty    = 0;
+// Disc speed loop (SPIN_UP to SCATTER)
+float     discInteg    = 0;     // the loop's integral term, % duty
+uint32_t  discCtlMs    = 0;     // when the loop last ran
+uint32_t  discPulses0  = 0;     // pulse count when this round's spin-up began
+bool      discOpenLoop = false; // the Hall switch gave no pulse: this round runs on the model's duty alone
+uint32_t  discJamSince = 0;     // when the motor went to its current limit with the disc slow; 0 = it has not
+float     discSum      = 0;     // speed summed while the round leaves, for its mean
+uint16_t  discSamples  = 0;
+float     lastDiscRpm  = NAN;   // mean disc speed while the last round left
 uint8_t   roundsLeft   = 0;     // rounds of the current feeding not started yet
 uint32_t  nextRoundMs  = 0;     // when the next round may start
 float     roundTarget  = PORTION_GRAMS_NOMINAL;   // grams this round aims for
@@ -258,6 +271,8 @@ void beginIndex() {
 }
 
 // One round: fill the tray to the round's weight, then throw it.
+void beginSpinUp(uint32_t now);
+
 bool startDispense(const char *source, String &err) {
   if (phase != IDLE)  { err = "dispense already in progress"; return false; }
   if (batteryLow())   { err = "battery low: dispensing locked out"; return false; }
@@ -268,7 +283,7 @@ bool startDispense(const char *source, String &err) {
   trayPrev = t; lastTray = t; indexesDone = 0; emptyIndexes = 0; ranShort = false;
   historyPush();                                   // level just before the round leaves
   Serial.printf("[cycle] start (%s): target %.0f g\n", source, roundTarget);
-  if (t >= roundTarget - STEP_GRAMS_NOMINAL / 2) { phase = SPIN_UP; phaseStart = millis(); }   // feed left from a stopped round
+  if (t >= roundTarget - STEP_GRAMS_NOMINAL / 2) beginSpinUp(millis());   // feed left from a stopped round
   else beginIndex();
   return true;
 }
@@ -283,6 +298,36 @@ bool startFeeding(const char *source, int rounds, String &err) {
   if (rounds > 1) Serial.printf("[feeding] %d rounds of %.0f g, %d s apart\n", rounds, PORTION_GRAMS_NOMINAL, ROUND_GAP_S);
   return true;
 }
+
+void beginSpinUp(uint32_t now) {
+  phase = SPIN_UP; phaseStart = now;
+  discInteg = 0; discCtlMs = now; discOpenLoop = false; discJamSince = 0; discSum = 0; discSamples = 0;
+  discPulses0 = hal_discPulses();
+  hal_motorForward(DISC_FORWARD);
+}
+
+// One pass of the disc's speed loop: the model's duty for this speed and battery, trimmed by what the Hall
+// switch measures. boost = the round is leaving, which takes about as much torque again as the bearings do.
+void discDrive(uint32_t now, float refRpm, bool boost) {
+  float dt = (now - discCtlMs) / 1000.0f;
+  if (dt < 0.02f) return;                                  // 50 times a second is plenty: a turn takes 0.36 s
+  discCtlMs = now;
+  float volts = DISC_VOLTS_OFFSET + DISC_VOLTS_PER_RPM * refRpm + (boost ? DISC_BOOST_VOLTS : 0.0f);
+  float duty  = volts / max(hal_batteryVolts(), 5.0f) * 100.0f;
+  float rpm   = hal_discRpm();
+  if (!discOpenLoop) {
+    float err = refRpm - rpm;
+    discInteg = constrain(discInteg + DISC_KI * err * dt, -40.0f, 40.0f);
+    duty += DISC_KP * err + discInteg;
+  }
+  motorDuty = (uint8_t)constrain(duty, 0.0f, (float)MOTOR_DUTY_MAX);
+  hal_motorSetDuty(motorDuty);
+  // jam: the driver holds the motor at its current limit and the disc is not coming up
+  if (hal_motorAmps() >= MOTOR_JAM_AMPS && rpm < 0.5f * refRpm) { if (!discJamSince) discJamSince = now ? now : 1; }
+  else discJamSince = 0;
+}
+
+bool discJammed(uint32_t now) { return discJamSince && now - discJamSince >= MOTOR_JAM_MS; }
 
 void abortCycle(const String &why) {
   hal_motorSetDuty(0); motorDuty = 0; hal_stepperRelease(); hal_shutter(false);
@@ -349,25 +394,40 @@ void runCycle() {
       emptyIndexes = gain < STEP_MIN_GRAMS ? emptyIndexes + 1 : 0;
       bool enough = t >= roundTarget - STEP_GRAMS_NOMINAL / 2 || t >= TRAY_MAX_GRAMS - STEP_GRAMS_NOMINAL;
       bool stalled = emptyIndexes >= EMPTY_INDEXES || indexesDone >= MAX_INDEXES_PER_ROUND;
-      if (enough) { phase = SPIN_UP; phaseStart = now; }
-      else if (stalled && t > TRAY_EMPTY_GRAMS) { ranShort = true; phase = SPIN_UP; phaseStart = now; }   // throw what there is
+      if (enough) beginSpinUp(now);
+      else if (stalled && t > TRAY_EMPTY_GRAMS) { ranShort = true; beginSpinUp(now); }   // throw what there is
       else if (stalled) abortCycle("no feed reached the tray (hopper empty or feed bridged?)");
       else beginIndex();
       break;
     }
 
-    case SPIN_UP: {                        // ramp so the suspended unit doesn't jerk
-      motorDuty = (uint8_t)min<uint32_t>(MOTOR_DUTY_MAX, (uint32_t)MOTOR_DUTY_MAX * dt / MOTOR_RAMP_MS);
-      hal_motorSetDuty(motorDuty);
-      if (dt >= MOTOR_RAMP_MS) { hal_shutter(true); phase = RELEASE; phaseStart = now; }
+    case SPIN_UP: {                        // ramp so the suspended unit doesn't jerk, then wait for the disc
+      discDrive(now, DISC_RPM * min(1.0f, (float)dt / MOTOR_RAMP_MS), false);
+      if (discJammed(now)) { abortCycle("disc jammed: the motor is at its current limit and the disc is not turning"); break; }
+      if (dt < MOTOR_RAMP_MS) break;
+      if (!discOpenLoop && hal_discPulses() == discPulses0 && dt >= MOTOR_RAMP_MS + DISC_TACH_WAIT_MS) {
+        discOpenLoop = true;               // feed anyway, on the model's duty, rather than leave the fish unfed
+        Serial.println("[cycle] no pulse from the disc's Hall switch: running this round at a fixed duty");
+      }
+      float rpm = hal_discRpm();
+      if (discOpenLoop || rpm >= DISC_RPM * DISC_RPM_OK) { hal_shutter(true); phase = RELEASE; phaseStart = now; }
+      else if (dt >= DISC_SPINUP_TIMEOUT_MS)
+        abortCycle("disc reached only " + String(rpm, 0) + " of " + String(DISC_RPM) + " RPM");
       break;
     }
 
     case RELEASE:                          // shutter open, disc at speed: the four funnels empty onto it
-      if (dt >= RELEASE_MS) { hal_shutter(false); phase = SCATTER; phaseStart = now; }
+      discDrive(now, DISC_RPM, dt < DISC_BOOST_MS);
+      if (discJammed(now)) { abortCycle("disc jammed while the round was leaving"); break; }
+      if (dt < DISC_BOOST_MS && !discOpenLoop) { discSum += hal_discRpm(); discSamples++; }
+      if (dt >= RELEASE_MS) {
+        hal_shutter(false); phase = SCATTER; phaseStart = now;
+        lastDiscRpm = discSamples ? discSum / discSamples : NAN;
+      }
       break;
 
     case SCATTER:                          // keep spinning until the last pellets have left the disc
+      discDrive(now, DISC_RPM, false);
       if (dt >= MOTOR_RUN_MS) { phase = SPIN_DOWN; phaseStart = now; }
       break;
 
@@ -385,6 +445,7 @@ void runCycle() {
       float kept = isNaNf(left) ? 0.0f : max(0.0f, left);
       lastPortion = trayPrev - kept;
       owedGrams   = roundTarget - lastPortion;
+      if (discOpenLoop) lastError = "disc speed sensor not reading: this round ran at a fixed duty";
       if (kept > TRAY_EMPTY_GRAMS) lastError = "feed left in the tray after the release (" + String(kept, 1) + " g)";
       if (ranShort) {
         lastError = "hopper ran out: this round threw " + String(lastPortion, 0) + " g of " + String(roundTarget, 0) + " g";
@@ -395,7 +456,8 @@ void runCycle() {
       if (roundsLeft) nextRoundMs = millis() + ROUND_GAP_S * 1000UL;
       saveHopper();
       historyPush();                                   // the drop shows as a clean step
-      Serial.printf("[cycle] done: %.1f g thrown in %u turn(s), %.0f g left by count\n", lastPortion, indexesDone, lastGrams);
+      Serial.printf("[cycle] done: %.1f g thrown in %u turn(s) at %.0f RPM, %.0f g left by count\n",
+                    lastPortion, indexesDone, lastDiscRpm, lastGrams);
       break;
     }
   }
@@ -468,6 +530,9 @@ void handleStatus() {
   time_t nx = nextScheduled();
   doc["nextDispense"] = nx ? isoTime(nx) : (const char *)nullptr;
   doc["battery"]      = hal_batteryVolts();
+  if (isNaNf(lastDiscRpm)) doc["discRpm"] = (const char *)nullptr;   // no round yet, or the Hall switch was not reading
+  else                     doc["discRpm"] = lastDiscRpm;             // mean while the last round left
+  doc["discTargetRpm"] = DISC_RPM;
   doc["batteryLow"]   = batteryLow();
   doc["rtcSynced"]    = timeSynced;
   doc["dispensing"]   = phase != IDLE || roundsLeft > 0;

@@ -60,7 +60,7 @@ PARTS = [
     (16, ("feed_in_tray",), "Feed being weighed"),
     (17, ("load_cell",), "Load cell, 1 kg"),
     (18, ("shutter",), "Shutter ring, drawn closed"),
-    (19, ("shutter_servo", "servo_horn", "shutter_link"), "Shutter servo, horn and link"),
+    (19, ("shutter_servo", "servo_horn", "shutter_arm", "shutter_link"), "Shutter servo, horn, arm and link"),
     (20, ("metering_body",), "Metering housing: 4 holes with collars and spouts"),
     (21, ("spreader",), "Spreader: disc, cone, six curved vanes and sleeve; it turns"),
     (22, ("bearing_upper", "bearing_lower"), "Bearing 6805 (2)"),
@@ -69,7 +69,7 @@ PARTS = [
     (25, ("base_cover",), "Base cover"),
     (26, ("motor_plate",), "Motor plate"),
     (27, ("disc_motor",), "Disc motor, geared DC"),
-    (28, ("disc_driver",), "Motor driver"),
+    (28, ("disc_hall",), "Hall switch under the disc gear, and 4 magnets in it"),
     (29, ("base_body",), "Base housing, pinned to the rod"),
     (30, ("battery_pack",), "Battery: two 18650 cells, on a shelf above the board"),
     (31, ("charge_port",), "Charging port with a rubber cap, sideways under a hood"),
@@ -83,7 +83,7 @@ MODULE = {
     "1  Hopper": ("Hopper", (4, 5, 6)),
     "2  Metering and its electronics": ("Metering", (7, 8, 30, 31, 32, 33, 34, 35, 36, *range(9, 21))),
     "3  Spreader": ("Spreader", (21, 22, 23)),
-    "4  Base: disc motor and driver": ("Base", (24, 25, 26, 27, 28, 29)),
+    "4  Base: disc motor and its speed sensor": ("Base", (24, 25, 26, 27, 28, 29)),
     "Rod: carries everything": ("Rod", (1, 2, 3)),
 }
 # which numbers each cut labels, and the side to look for the part on (L or R) where it matters
@@ -247,7 +247,7 @@ def sections(d):
                 ("4 BASE", c["BASE_H"] / 2),
             ):
                 ax.text(-219, z, name, rotation=90, fontsize=9.5, color="#6b7785", va="center", ha="center")
-            cable(ax, [(0, top_z - 2.5), (0, 16), (-30, 16), (-58, 30)], "d", (-40, -6))
+            cable(ax, [(0, top_z - 2.5), (0, 16), (27, 13), (52, 5.5)], "d", (20, -9))
             cable(ax, [(120.5, plate_z + 22), (120.5, c["MET_Z"] + 25), (112, c["MET_Z"] + 25)], "c", (150, c["MET_Z"] + 62))
             ax.plot([129, 141], [c["MET_Z"] + 55, c["MET_Z"] + 62], color=CABLE, lw=0.8, zorder=9)
         if key == "K":
@@ -277,7 +277,7 @@ def sections(d):
     y = parts_list(fig, x, 0.955, used)
     for group, text in (
         ("Bought parts", "Bought parts: motors, boards, load cell, servo, bearings"),
-        ("Screws and pins", f"Screws (M2, M3, M4) and cross pins: {info['screws']} in all"),
+        ("Screws and pins", f"Screws (M2, M3, M5) and cross pins: {info['screws']} in all"),
         ("Seals", "Gaskets under the two bay lids; rubber cap on the port"),
         ("Cables", "Cables, each through its own hole or channel"),
     ):
@@ -294,7 +294,7 @@ def sections(d):
         ("a", "Channel in the top plate, from the electronics bay\nto the rod; the hopper's floor closes it"),
         ("b", "Through the rod's cross hole to the motor bay"),
         ("c", "Chase on the housing wall, bay to load cell"),
-        ("d", "Down inside the rod, out through the boss to\nthe disc's motor driver"),
+        ("d", "Down inside the rod, out through the boss to\nthe disc's motor and its Hall switch"),
     ):
         fig.text(x + 0.010, y, letter, fontsize=10.5, color=CABLE, fontweight="bold", va="top", ha="right")
         fig.text(x + 0.015, y, text, fontsize=10.5, color=INK, va="top")
@@ -434,7 +434,7 @@ def plans(d):
         ax,
         ((s[0] + tc[0]) / 2, (s[1] + tc[1]) / 2),
         (-150, 95),
-        f"Horn, {c['HORN']:.0f} mm:\nswings {info['servo_swing']:.0f} deg",
+        f"Arm, {c['HORN']:.0f} mm:\nswings {info['servo_swing']:.0f} deg",
     )
     tag(ax, ((pc[0] + tc[0]) / 2, (pc[1] + tc[1]) / 2), (150, 120), f"Link, {c['LINK']:.0f} mm")
     tag(ax, pc, (150, 10), "Pin on the shutter:\nmoves 45 deg round the rod")

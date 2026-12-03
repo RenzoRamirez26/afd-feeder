@@ -45,7 +45,7 @@ SANS = "'IBM Plex Sans', 'Segoe UI', Helvetica, Arial, sans-serif"
 DRAWIO_MONO = "Consolas"
 
 TITLE = "Automated Food Dispenser System Architecture"
-SUBTITLE = "Doc No. AFD-002  ·  Rev. B  ·  2026-12-02  ·  Prepared by Lorenzo"
+SUBTITLE = "Doc No. AFD-002  ·  Rev. C  ·  2026-12-03  ·  Prepared by Lorenzo"
 
 # ----------------------------------------------------------------- data --
 
@@ -96,7 +96,7 @@ PANELS = [  # Rev. B: the rod layout (cad/layout/rod_feeder.py). Item numbers fo
         (74, "10.6 weigh tray, M3 servo shutter", "n"),
         (96, "→ releases one 123 g round", "s")]),
     ("scatter", 660, 390, 240, 110, "SCATTER", [
-        (42, "M1 gear motor + Q1 switch", "n"),
+        (42, "M1 gear motor + D1 driver, S2 speed", "n"),
         (58, "two 6805 bearings", "n"),
         (74, "10.7 disc, cone, six vanes", "n"),
         (96, "→ throws feed midway to the wall", "s")]),
@@ -134,7 +134,7 @@ LABELS = [
     ("NTP time sync", 592, 96, "fg", "start"),
     ("STEP/DIR, servo", 568, 274, "fg", "start"),
     ("home (S1)", 568, 324, "fg", "start"),
-    ("PWM", 566, 350, "fg", "start"),
+    ("PWM / speed", 566, 350, "fg", "start"),
     ("tray weight", 452, 395, "fg", "start"),
     ("food", 788, 238, "food", "start"),
     ("one round, 123 g", 788, 378, "food", "start"),

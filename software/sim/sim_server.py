@@ -76,6 +76,8 @@ REFILL_WDAY = 4             # Thursday, Sunday = 0: no feeding that day, and the
 REFILL_HOUR = 12
 SPARE_FEEDINGS = 1          # one extra feeding in hand, in case the refill slips a day
 
+DISC_RPM = 165              # the firmware holds the disc here with a speed loop (config.h DISC_RPM)
+
 # Dispense state machine timing, in seconds of feeder time. Same order as the firmware: turn the wheel
 # 45 degrees, let the tray settle, weigh it, and repeat until the round's weight is in the tray; then spin
 # the disc up, open the shutter, keep spinning, stop, and check the tray is empty.
@@ -107,6 +109,7 @@ class Feeder:
         self.empty_indexes = 0
         self.ran_short = False
         self.last_portion = PORTION_G
+        self.last_disc_rpm = None   # mean disc speed while the last round left; None until a round has run
         self.battery = 7.9
         self.last_dispense = None
         self.last_error = None
@@ -383,6 +386,7 @@ class Feeder:
                         continue
                     if key == "release":                # shutter open, disc at speed: the tray empties onto it
                         self.tray = 0.0
+                        self.last_disc_rpm = round(DISC_RPM * (1 + random.gauss(0, 0.015)), 1)   # the loop holds it
                     if key == "weigh":
                         kept = max(0.0, self.tray - self.tray_tare)
                         self.last_portion = round(self.tray_prev - kept, 1)
@@ -436,6 +440,8 @@ class Feeder:
                 "lastDispense": self.last_dispense.isoformat(timespec="seconds") if self.last_dispense else None,
                 "nextDispense": nxt.isoformat(timespec="seconds") if nxt else None,
                 "battery": round(self.battery, 2),
+                "discRpm": self.last_disc_rpm,
+                "discTargetRpm": DISC_RPM,
                 "batteryLow": self.battery < BATTERY_LOW_V,
                 "rtcSynced": True,
                 "dispensing": self.dispensing or self.rounds_left > 0,

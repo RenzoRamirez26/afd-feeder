@@ -7,14 +7,18 @@
 #define SIMULATE_HARDWARE 1
 
 // ---- pins (real hardware only) -------------------------------------------
-#define PIN_MOTOR_PWM     25   // D1 -> M1 gear motor (MOSFET gate or TB6612 PWM)
+#define PIN_MOTOR_PWM     25   // U8 DRV8874 EN: the disc motor's speed (phase/enable mode)
+#define PIN_MOTOR_DIR     17   // U8 PH: its direction
+#define PIN_MOTOR_SLEEP   4    // U8 SLEEP: HIGH wakes the driver; its 3.3 V is also the current limit's reference
+#define PIN_MOTOR_CS      35   // U8 current sense through R7/C7, about 1.13 V per amp (ADC1)
+#define PIN_DISC_TACH     16   // Hall switch under the disc gear, open collector, pulled up; DISC_MAGNETS pulses a turn
 #define PIN_STEPPER_STEP  26   // U6 TMC2208 StepStick -> M2 geared NEMA 17
 #define PIN_STEPPER_DIR   27
 #define PIN_STEPPER_EN    14   // LOW = driver on
 #define PIN_HOME_SENSOR   13   // S1 Hall switch, open collector, pulled up (active LOW); 8 magnets on the wheel
 #define PIN_HX711_DOUT    32   // U5, the weigh tray's scale (LC1, 1 kg bar cell). There is no hopper scale.
 #define PIN_HX711_SCK     33
-#define PIN_SERVO         18   // M3 shutter servo (MG90S), 50 Hz
+#define PIN_SERVO         18   // M3 shutter servo (FEETECH FS90MG), 50 Hz
 #define PIN_BATTERY_ADC   34   // through a 100k / 33k divider
 
 // ---- feeder constants ----------------------------------------------------
@@ -74,8 +78,26 @@
 // Shutter servo: pulse widths for closed and open. The horn swings 91 degrees; set both on the bench.
 #define SERVO_CLOSED_US     1000
 #define SERVO_OPEN_US       2000
-#define RELEASE_MS          2500     // shutter open this long with the disc at speed; four 44 mm holes empty in about 1 s
-#define MOTOR_DUTY_MAX      70       // % PWM. Set on the bench so feed lands midway to the tank wall (about 165 RPM)
+#define RELEASE_MS          2500     // shutter open this long with the disc at speed; four 24 mm mouths empty in about 0.7 s
+// Disc speed. One round carries off as much angular momentum as the whole disc holds, and bearing drag and battery
+// volts both move the speed a fixed duty gives, so the firmware measures the disc and holds it (docs/model/disc_drive.py).
+#define DISC_RPM            165      // lands a 2 mm pellet midway to the tank wall with the disc 30 cm up (docs/model)
+#define DISC_MAGNETS        4        // in the disc gear, read by the Hall switch on PIN_DISC_TACH
+#define DISC_FORWARD        1        // 1 = the vanes lead the radius; 0 turns the disc the other way, to compare
+#define DISC_VOLTS_PER_RPM  0.0217f  // model: motor volts per disc RPM (Pololu 37D 6.25:1 through the 16:48 gears)
+#define DISC_VOLTS_OFFSET   1.16f    // model: volts that just overcome bearing drag (mid estimate); the loop trims it
+#define DISC_BOOST_VOLTS    0.7f     // added while the round leaves: the firmware knows when it opens the shutter
+#define DISC_BOOST_MS       900
+#define DISC_KP             0.4f     // % duty per RPM of error
+#define DISC_KI             1.2f     // % duty per RPM of error, per second
+#define DISC_RPM_OK         0.90f    // the shutter opens once the disc is within 10 % of DISC_RPM
+#define DISC_SPINUP_TIMEOUT_MS 5000  // give up if it has not got there by then
+#define DISC_TACH_WAIT_MS   1000     // no pulse at all this long after the ramp = the Hall switch is not reading
+#define TACH_DEBOUNCE_US    10000    // pulses closer than this are noise: at 330 RPM they come 45 ms apart
+#define MOTOR_AMPS_PER_VOLT (1.0f / 1.13f)   // the DRV8874 carrier's current-sense scale
+#define MOTOR_JAM_AMPS      1.3f     // the driver limits at about 1.5 A (R3); this much with the disc slow is a jam
+#define MOTOR_JAM_MS        600
+#define MOTOR_DUTY_MAX      100      // % PWM: the loop needs up to 83 % on a low battery with stiff bearings
 #define MOTOR_RAMP_MS       1500
 #define MOTOR_RUN_MS        2500     // keep spinning this long after the shutter closes; set from the disc test
 #define SETTLE_MS           2000     // let the swing die down before weighing

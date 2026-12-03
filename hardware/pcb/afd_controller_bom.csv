@@ -4,15 +4,18 @@ U6,TMC2208 StepStick (A4988 fallback),stepstick,NEMA 17 driver. TMC2208 runs fro
 U2,DS3231 RTC module (ZS-042),hdr1x6,Real-time clock with CR2032 backup; I2C pull-ups are on the module
 U4,MP1584EN buck module (set to 5.0 V),buck,"6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"
 U5,HX711 module (MCU side),hdr1x4,"Weigh tray scale amplifier (LC1, 1 kg bar cell). Load cell wires (E+ E- A- A+) go to the module's other edge"
-Q1,IRLZ44N,to220,"Logic-level N-MOSFET, low-side switch for the disc gear motor"
+U8,Pololu DRV8874 carrier (item 4035),drv8874,"Disc motor driver: H-bridge, 2.1 A continuous, current limit and current sense. PMODE low = phase/enable mode"
 Q2,IRF9540N,to220,"P-MOSFET reverse-polarity protection (drain to battery, source to load)"
-D1,1N5822,diode_axial,Flyback diode across the gear motor (cathode to VBAT)
 F1,"Fuse 3 A (5x20 mm, clips)",fuse5x20,Battery fuse
 SW1,Power switch (SPST),hdr1x2,"Panel switch via 2-pin header, or bridge the header"
 R1,100k,res_axial,"Battery divider, top"
 R2,33k,res_axial,"Battery divider, bottom (matches BATTERY_DIVIDER 133/33 in config.h)"
-R3,100R,res_axial,MOSFET gate series resistor
-R4,100k,res_axial,MOSFET gate pull-down (motor off while ESP32 boots)
+R3,10k,res_axial,"Sets the driver's current limit: halves VREF (3.3 V through the carrier's 10 k), so about 1.5 A"
+R4,100k,res_axial,Holds the driver's enable low (motor off) while the ESP32 boots
+R7,10k,res_axial,"Current-sense filter, series (about 1.1 V per amp at the driver)"
+C7,100nF,cap_ceramic,"Current-sense filter, to ground"
+R8,4k7,res_axial,"Disc Hall switch pull-up: stiffer than the wheel's, because its lead shares a cable with the motor's"
+C8,10nF,cap_ceramic,Disc Hall input filter
 R5,10k,res_axial,Hall switch pull-up (A3144 is open-collector)
 C1,100uF 16V,cap_radial,Bulk cap at the stepper driver VMOT
 C2,100uF 16V,cap_radial,Bulk cap at the buck input / motor
@@ -20,7 +23,8 @@ C3,10uF 16V,cap_radial,5 V rail cap
 C4,100nF,cap_ceramic,ADC filter
 C5,100nF,cap_ceramic,Hall input filter
 J1,Battery 2S (screw 5.08),screw2,"Two 18650 in series, 6.0-8.4 V, through the pack's BMS"
-J2,Disc motor (screw 5.08),screw2,DC gear motor for the spinning disc
+J2,Disc motor (screw 5.08),screw2,DC gear motor for the spinning disc; the firmware sets its direction
+J7,Disc Hall sensor (JST-XH 3),hdr1x3,"A3144 under the disc gear, four magnets a turn; active LOW"
 J3,NEMA 17 (JST-XH 4),hdr1x4,Stepper coils; swap one pair if it turns the wrong way
 J4,Hall sensor (JST-XH 3),hdr1x3,A3144 at the valve rim; active LOW
 J6,Servo (3-pin),hdr1x3,"MG90S on the weigh tray. Pin 1 is GND: brown wire to the square pad, red in the middle, orange to SIG"

@@ -20,8 +20,8 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 OUT = Path(__file__).resolve().parent / "output"
 
 DOC_NO = "AFD-001"
-REV = "D"
-DATE = "2026-12-02"
+REV = "E"
+DATE = "2026-12-03"
 AUTHOR = "Lorenzo"
 TITLE = "Automated Food Dispenser"
 
@@ -31,9 +31,11 @@ REVISIONS = [
                 "anti-rotation suspension; two-cell battery with buck regulator", AUTHOR],
     ["C", "2026-12-01", "Second scale (1 kg LC2 + HX711 U7) to weigh each portion; geared NEMA 17 (5.18:1) for "
                         "the valve", AUTHOR],
-    ["D", DATE, "Rod layout: four closed modules on one fixed hollow rod; feed wheel, weigh tray and shutter servo; "
+    ["D", "2026-12-02", "Rod layout: four closed modules on one fixed hollow rod; feed wheel, weigh tray and shutter servo; "
                 "one load cell (the second scale is dropped), hopper level counted from each refill; battery with "
                 "protection board, fuse and charging port in a sealed bay; all printed parts in resin (Form 3L)", AUTHOR],
+    ["E", DATE, "Named parts for the disc motor, its driver, the wheel motor, the servo and the load cell. The disc's "
+                "speed is measured (Hall switch, four magnets) and held by the firmware; funnel mouths 24 mm", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -53,22 +55,28 @@ SECTIONS = [
         ["1.3", "Controller board", "Perfboard or custom PCB carrying U1, U2, drivers and connectors", "1", "PCB1"],
     ]),
     ("2. Motion: scatter disc drive", [
-        ["2.1", "DC gear motor", "6 or 12 V to match battery, 100 to 300 RPM, D-shaft; torque > 0.2 N·m", "1", "M1"],
-        ["2.2", "Motor driver", "Logic-level MOSFET (IRLZ44N) with flyback diode, or TB6612 board", "1", "D1"],
+        ["2.1", "DC gear motor", "Pololu 37D metal gearmotor, 6.25:1, 12 V (item 4747): 6 mm D-shaft, six M3 holes on "
+                                 "a 31 mm circle. On the 2S battery it holds the disc at up to 248 RPM through the 3:1 "
+                                 "gears", "1", "M1"],
+        ["2.2", "Motor driver", "Pololu DRV8874 carrier (item 4035), socketed on the controller board: H-bridge, 2.1 A "
+                                "continuous; one 10 k resistor sets its current limit to about 1.5 A", "1", "D1"],
         ["2.3", "Ball bearing", "6805-2RS (25 x 37 x 7 mm), sealed; the spreader's sleeve turns on two of them "
                                 "round the fixed rod", "2", "BRG1-2"],
         ["2.4", "Disc gears", "Printed, module 1.5: 16-tooth pinion on the motor, 48-tooth gear bonded to the "
                               "sleeve (3:1)", "1 + 1", "-"],
+        ["2.5", "Disc speed sensor", "A3144 Hall switch on the motor plate + 6 x 3 mm N52 magnets in the disc gear; "
+                                     "the firmware holds the disc's speed with it", "1 + 4", "S2"],
     ]),
     ("3. Motion: feed wheel and shutter", [
-        ["3.1", "Stepper motor", "NEMA 17 with 5.18:1 planetary gearbox (STEPPERONLINE 17HS15-1684S-PG5 or "
-                "17HS19-1684S-PG5), 8 mm D output shaft; gearbox limit 2 N·m", "1", "M2"],
+        ["3.1", "Stepper motor", "NEMA 17 with 5.18:1 planetary gearbox (STEPPERONLINE 17HS19-1684S-PG5): gearbox "
+                "27.3 mm long, 8 mm D output shaft 20 mm long; gearbox limit 2 N·m", "1", "M2"],
         ["3.2", "Stepper driver", "TMC2208 StepStick, standalone STEP/DIR, 8 microsteps, set to 0.8 to 1.0 A RMS", "1", "D2"],
         ["3.3", "Home-position sensor", "A3144 Hall switch in the top plate + 6 x 3 mm N52 magnets in the wheel", "1 + 8", "S1"],
         ["3.4", "Wheel gears", "Printed, module 1.5: 36-tooth pinion on the gearbox shaft, 125-tooth rim gear on "
                                "the feed wheel (3.47:1)", "1 + 1", "-"],
-        ["3.5", "Shutter servo", "MG90S micro servo (metal gear), with a single-arm horn of 18 mm; turns the "
-                                 "shutter 45 degrees through a 54 mm link", "1", "M3"],
+        ["3.5", "Shutter servo", "FEETECH FS90MG micro servo (metal gear, 180 degrees, 21-tooth spline) with the "
+                                 "horn from its bag. A printed 18 mm arm screws to that horn and turns the shutter "
+                                 "45 degrees through a 54 mm link", "1", "M3"],
         ["3.6", "Link pivots", "M2 shoulder screws or 3 mm pins at both ends of the shutter link", "2", "-"],
     ]),
     ("4. Power", [
@@ -82,8 +90,9 @@ SECTIONS = [
                                  "near the top of the electronics bay. Charge with an 8.4 V (2S) lithium-ion charger", "1", "J6"],
     ]),
     ("5. Sensing", [
-        ["5.1", "Load cell", "Bar type, 1 kg, 4-wire, 80 x 12.7 x 12.7 mm; carries the weigh tray and weighs every "
-                             "round. There is no hopper scale", "1", "LC1"],
+        ["5.1", "Load cell", "Bar type, 1 kg, 4-wire, 80 x 12.7 x 12.7 mm (Adafruit 4540 or equal); carries the weigh "
+                             "tray and weighs every round. Hole patterns vary by seller: the mounts take M4 or M5 "
+                             "threads, 10 or 15 mm apart. There is no hopper scale", "1", "LC1"],
         ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply", "1", "U5"],
     ]),
     ("6. Rigging & suspension", [
@@ -92,10 +101,12 @@ SECTIONS = [
         ["6.3", "Quick-release link", "Carabiner or quick-link", "1", "-"],
     ]),
     ("7. Fasteners & mechanical hardware (counts from cad/layout/rod_feeder.py)", [
-        ["7.1", "Heat-set threaded inserts", "M3, epoxied into the resin bosses (resin takes no press fit)", "36", "-"],
-        ["7.2", "Socket cap screws M3", "x 6 mm: 6, x 8 mm: 8, x 10 mm: 8, x 12 mm: 8, x 16 mm: 6; stainless", "36", "-"],
-        ["7.3", "Socket cap screws M4", "x 20 mm: 2 (tray to load cell), x 25 mm: 2 (load cell to housing)", "4", "-"],
-        ["7.4", "Screws M2 x 8 mm", "Servo ears to the tray's posts", "2", "-"],
+        ["7.1", "Heat-set threaded inserts", "M3, epoxied into the resin bosses (resin takes no press fit)", "34", "-"],
+        ["7.2", "Socket cap screws M3", "x 6 mm: 6, x 8 mm: 6, x 10 mm: 8, x 12 mm: 8, x 16 mm: 6; stainless", "34", "-"],
+        ["7.3", "Socket cap screws M5 and M4", "x 20 mm: 2 (tray to load cell), x 25 mm: 2 (load cell to housing). "
+                                               "Buy both sizes and washers: the cell's threads may be either", "4 + 4", "-"],
+        ["7.4", "Screws M2", "x 8 mm: 2 (servo ears to the tray's posts); x 3 mm, or self-tapping cut flush: 2 "
+                             "(printed arm to the servo's horn)", "4", "-"],
         ["7.5", "Dowel pins 4 x 35 mm", "Cross pins through the rod's wall, off centre so the bore stays clear: base boss and "
                                         "metering hub (2)", "3", "-"],
         ["7.6", "Gasket sheet", "1 mm silicone or EPDM: one frame under each bay lid, one ring under the hopper", "1 sheet", "-"],
@@ -114,26 +125,27 @@ SECTIONS = [
         ["9.3", "O-ring or foam strip", "Enclosure lid and hopper lid seals", "as needed", "-"],
         ["9.4", "Conformal coating", "Spray, for PCB humidity resistance", "1", "-"],
     ]),
-    ("10. 3D-printed parts (resin, Form 3L, build 335 x 200 x 300 mm; all 24 fit)", [
+    ("10. 3D-printed parts (resin, Form 3L, build 335 x 200 x 300 mm; all 25 fit)", [
         ["10.1", "Rod", "25 mm with a 12 mm bore, two lengths with cable holes, plus the hanging eye; the final "
                         "build uses a metal tube", "3", "-"],
         ["10.2", "Hopper, lid, fill cap", "191 x 296 mm ring round the rod, 7.0 L to the refill mark, sloped floor "
                                           "with four 10 degree slots", "3", "-"],
-        ["10.3", "Metering housing", "232 mm, four 46 mm holes with spouts, hub, pinion bay, cable chase", "1", "-"],
+        ["10.3", "Metering housing", "232 mm, four 30 mm holes with spouts, hub, pinion bay, cable chase", "1", "-"],
         ["10.4", "Top plate with both bays", "Cable channel, four inlet slots, sealed tubs for the wheel motor "
                                              "and for the board with the battery above it; hooded port housing; lids", "3", "-"],
         ["10.5", "Feed wheel and wheel floor", "8 pockets of 3.1 g, 20 mm thick, 125-tooth rim gear; floor with "
                                                "four outlet slots", "2", "-"],
-        ["10.6", "Weigh tray, shutter, link", "Four funnels on one load cell; shutter ring hung under the tray", "3", "-"],
+        ["10.6", "Weigh tray, shutter, link, arm", "Four funnels with 24 mm mouths on one load cell; shutter ring "
+                                                   "hung under the tray; the arm screws to the servo's horn", "4", "-"],
         ["10.7", "Spreader", "240 mm disc, hub cone, six curved vanes and the sleeve in one part; sleeve gear", "2", "-"],
-        ["10.8", "Base", "Housing, cover, motor plate", "3", "-"],
+        ["10.8", "Base", "Housing, cover, motor plate with the Hall switch's pedestal", "3", "-"],
         ["10.9", "Small parts", "Wheel pinion, disc pinion, two spacers on the rod", "4", "-"],
     ]),
     ("11. Tools & consumables (not installed)", [
         ["11.1", "Multimeter", "", "1", "-"],
         ["11.2", "Soldering iron", "", "1", "-"],
         ["11.3", "0.1 g scale", "Portion verification", "1", "-"],
-        ["11.4", "Optical tachometer", "Disc speed calibration", "1", "-"],
+        ["11.4", "Optical tachometer", "Checks the disc's Hall switch against a second reading", "1", "-"],
         ["11.5", "Calipers", "", "1", "-"],
     ]),
 ]
@@ -145,7 +157,10 @@ NOTES = """<b>Notes</b><br/>
 3. The feeder hangs from one eye on the rod's top. Check for twist when the disc spins up before trusting one line.<br/>
 4. The hopper is not weighed. One 1 kg cell weighs each round in the tray, and the hopper level is counted down
 from each refill: always refill to the same mark.<br/>
-5. Add 10 to 15% spare on fasteners and consumables when ordering.
+5. The disc's speed is measured and held by the firmware. One round carries off as much angular momentum as the disc
+holds, so a fixed duty cannot keep the speed (docs/model/RESULTS.md, section 6).<br/>
+6. The battery, protection board, regulator, switch, fuse holder and charging port are not yet chosen parts.<br/>
+7. Add 10 to 15% spare on fasteners and consumables when ordering.
 """
 
 # ----------------------------------------------------------------- styles --

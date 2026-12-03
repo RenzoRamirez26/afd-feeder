@@ -81,7 +81,7 @@ def pieces(plant=None):
     r0, r1, reach = FOOT_R  # the posts stand inside the shutter's bore and join the funnel's wall or the deck above
     feet = rf.tube(r0, reach, 2, Z + 8) + rf.tube(r0, r1, m["deck_z"] + 2 - (Z + 8), Z + 8)
     feet = feet & rf.at_angles(lambda: rf.wedge(8, 60, Z), TEST_FEET)
-    feet -= rf.turned(rf.cone(rf.PORT_D / 2, rf.FUNNEL_TOP_D / 2, rf.TRAY_H, m["funnel_z"]).translate((rf.PORT_R, 0, 0)), 135)
+    feet -= rf.turned(rf.funnel(m["funnel_z"]).translate((rf.PORT_R, 0, 0)), 135)
     tray = (by["weigh_tray"] & sector(TRAY_DEG, Z, top_z)) + feet
     tray -= rf.turned(rf.cyl(rf.FUNNEL_TOP_D / 2 + 3, 60, Z, rf.PORT_R), 225)  # a corner of the next funnel
     shutter = by["shutter"] & sector(TRAY_DEG, Z, top_z)
@@ -130,7 +130,8 @@ def check(stack, hang, hidden):
     # the quarter ring must sit flat: its centre of mass inside the four feet (two hangers, two test feet)
     com = by["fit_shutter"].center(bd.CenterOf.MASS)
     inner = (max(FOOT_R[0], 30.0) + FOOT_R[2]) / 2
-    feet = [rf.pol(91.0, 102), rf.pol(91.0, 192), rf.pol(inner, TEST_FEET[1]), rf.pol(inner, TEST_FEET[0])]
+    hook = rf.SHUTTER_R - 1.0  # where the hangers' hooks carry the shutter
+    feet = [rf.pol(hook, 102), rf.pol(hook, 192), rf.pol(inner, TEST_FEET[1]), rf.pol(inner, TEST_FEET[0])]
     side = lambda p, q: (q[0] - p[0]) * (com.Y - p[1]) - (q[1] - p[1]) * (com.X - p[0])  # noqa: E731
     turns = [side(feet[k], feet[(k + 1) % 4]) for k in range(4)]
     assert all(t > 0 for t in turns) or all(t < 0 for t in turns), "the shutter slice would tip off its feet"
