@@ -15,11 +15,11 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
   and falls back to built-in demo data when no feeder answers.
 
   Structure (all registered on alpine:init, nothing lives in inline x-data):
-    Alpine.data("feeder")   status polling, schedule editing, dispense/tare actions, demo stand-in
+    Alpine.data("feeder")   status polling, schedule editing, dispense/refilled/tare actions, demo stand-in
     Alpine.data("toasts")   a small stack of notifications; any component raises one with $dispatch("toast", {text})
     Alpine.data('history')  24 h hopper chart from /api/history plus the live reading (listens for the feeder's "status" event)
     Alpine.store("theme")   Auto / Light / Dark / Aquarium, remembered in localStorage ("afd.theme")
-  The tare confirmation is an accessible modal (role="dialog") instead of a native browser prompt.
+  The refilled and tare confirmations share one accessible modal (role="dialog") instead of a native browser prompt.
 -->
 <style>
   :root {
@@ -64,6 +64,8 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
   .banner { display: none; margin-top: 10px; padding: 10px 14px; border-radius: 10px; font-size: 0.85rem;
     border: 1px solid var(--bad); color: var(--bad); background: var(--surface); }
   .banner.show { display: block; }
+  .banner.warn { background: color-mix(in srgb, var(--warn) 18%, transparent); border-color: var(--warn); color: inherit; }
+  .sched-item .sched-days { font-size: 0.78rem; color: var(--muted); flex: 2; }
   .grid { display: grid; grid-template-columns: 1fr; gap: 14px; margin-top: 6px; }
   @media (min-width: 640px) { .grid.main { grid-template-columns: 1.1fr 1fr; } }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; min-width: 0; }
@@ -180,6 +182,7 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
     </div>
   </div>
   <div class="banner" role="alert" :class="{ show: status.lastError }" x-text="status.lastError ? 'Fault: ' + status.lastError : ''"></div>
+  <div class="banner warn" role="status" :class="{ show: status.refillNeeded }" x-text="status.refillNote || ''"></div>
 
   <div class="grid main">
     <div class="card gauge-card">
@@ -192,13 +195,14 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
         </svg>
         <div class="gauge-value">
           <span class="pct" x-text="ready ? pct + '%' : '–'"></span>
-          <span class="lbl" x-text="status.hopperGrams != null ? Math.round(status.hopperGrams) + ' g in hopper' : 'hopper'"></span>
+          <span class="lbl" x-text="status.hopperGrams != null ? Math.round(status.hopperGrams) + ' g left by count' : 'hopper'"></span>
         </div>
       </div>
-      <p class="gauge-note">Load cell LC1 through the HX711, tared against the empty hopper.</p>
+      <p class="gauge-note">Counted, not weighed. Fill the hopper to the mark, then press Refilled. Every gram the tray weighs comes off the count.</p>
       <div class="tools">
-        <button class="small-btn" @click="openTare()">Tare empty hopper</button>
-        <button class="small-btn" x-show="isSim" @click="post('/api/sim/refill', 'Hopper refilled')">Refill (sim)</button>
+        <button class="small-btn" @click="openTare('refilled')">Refilled to the mark</button>
+        <button class="small-btn" @click="openTare('tare')">Zero the tray scale</button>
+        <button class="small-btn" x-show="isSim" @click="post('/api/sim/refill', 'Feed poured in. Now press Refilled to the mark.')">Pour feed in (sim)</button>
         <button class="small-btn" x-show="isSim" @click="post('/api/sim/empty', 'Hopper emptied')">Empty (sim)</button>
       </div>
     </div>
@@ -250,13 +254,20 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
         <div class="stat-row"><span class="label">Feeder time</span><span class="value" x-text="ready ? fmtClock(status.time) : '–'"></span></div>
         <div class="stat-row"><span class="label">Last dispense</span><span class="value" x-text="ready ? fmtWhen(status.lastDispense) : '–'"></span></div>
         <div class="stat-row"><span class="label">Next scheduled</span><span class="value" x-text="ready ? fmtUntil(status.nextDispense) : '–'"></span></div>
-        <div class="stat-row"><span class="label">Portion</span><span class="value" x-text="status.portionGrams != null ? status.portionGrams.toFixed(1) + ' g per cycle' : '–'"></span></div>
+        <div class="stat-row"><span class="label">Portion</span><span class="value" x-text="status.portionGrams != null ? status.portionGrams.toFixed(0) + ' g last round' : '–'"></span></div>
+        <div class="stat-row"><span class="label">Feed left</span><span class="value" :class="status.refillNeeded ? 'warn' : ''" x-text="ready && status.feedingsLeft != null ? status.feedingsLeft + ' feedings' : '–'"></span></div>
+        <div class="stat-row"><span class="label">Refill by</span><span class="value" x-text="ready ? fmtDay(status.refillBy) : '–'"></span></div>
+        <div class="stat-row"><span class="label">Last refill</span><span class="value" x-text="ready && status.lastRefill ? fmtDay(status.lastRefill) : 'not recorded'"></span></div>
         <div class="stat-row"><span class="label">Battery</span><span class="value" :class="battClass" x-text="status.battery != null ? status.battery.toFixed(2) + ' V' : '–'"></span></div>
         <div class="stat-row"><span class="label">Clock</span><span class="value" x-text="ready ? (status.rtcSynced ? 'synced' : 'not synced') : '–'"></span></div>
         <button class="dispense-btn" :disabled="!ready || status.dispensing || status.batteryLow"
                 :aria-busy="status.dispensing ? 'true' : 'false'" @click="dispense()">
           Dispense now<span class="sub" x-text="dispenseSub"></span>
         </button>
+        <div class="tools">
+          <button class="small-btn" :disabled="!ready || status.dispensing || status.batteryLow" @click="dispense(3)">Feed ½ bucket (3 rounds)</button>
+          <button class="small-btn" :disabled="!ready || status.dispensing || status.batteryLow" @click="dispense(6)">Feed 1 bucket (6 rounds)</button>
+        </div>
         <div class="tools"><button class="small-btn" x-show="isSim" @click="post('/api/sim/jam', 'Jam armed for the next cycle')">Inject jam (sim)</button></div>
       </div>
     </div>
@@ -268,6 +279,7 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
       <template x-for="item in sorted" :key="item.time">
         <div class="sched-item" :class="{ disabled: !item.on }">
           <span class="time" x-text="fmtTime12(item.time)"></span>
+          <span class="sched-days" x-text="(item.days || []).join(' ') + ' · ' + (item.rounds || 3) + ' rounds'"></span>
           <button class="toggle" role="switch" :aria-checked="item.on ? 'true' : 'false'" :class="{ on: item.on }"
                   :aria-label="(item.on ? 'Disable ' : 'Enable ') + fmtTime12(item.time) + ' feeding'" @click="toggle(item)"></button>
           <button class="icon-btn" :aria-label="'Remove ' + fmtTime12(item.time) + ' feeding'" @click="remove(item)">✕</button>
@@ -287,11 +299,11 @@ static const char DASHBOARD_HTML[] PROGMEM = R"AFDHTML(
        @click.self="closeTare()" @keydown.escape.window="tareOpen && closeTare()">
     <div class="modal" role="dialog" aria-modal="true" aria-labelledby="tareTitle" aria-describedby="tareBody"
          x-show="tareOpen" x-transition.duration.150ms @keydown.tab="trapTab($event)">
-      <h3 id="tareTitle">Tare the scale?</h3>
-      <p id="tareBody">Tare zeroes the scale on whatever is in the hopper right now. Only continue if the hopper is empty.</p>
+      <h3 id="tareTitle" x-text="confirmText.title"></h3>
+      <p id="tareBody" x-text="confirmText.body"></p>
       <div class="modal-actions">
         <button type="button" class="btn-ghost" x-ref="tareCancel" @click="closeTare()">Cancel</button>
-        <button type="button" class="btn-danger" x-ref="tareConfirm" @click="confirmTare()">Hopper is empty, tare</button>
+        <button type="button" class="btn-danger" x-ref="tareConfirm" @click="confirmTare()" x-text="confirmText.yes"></button>
       </div>
     </div>
   </div>
@@ -473,6 +485,14 @@ document.addEventListener("alpine:init", function () {
       demo: null,                     // local stand-in when no server answers
       newTime: "12:00",
       tareOpen: false,
+      confirmKind: "tare",            // which question the modal asks: "tare" or "refilled"
+      get confirmText() {
+        return this.confirmKind === "refilled"
+          ? { title: "Restart the count?", yes: "Filled to the mark, restart",
+              body: "Press this only after filling the hopper to the mark. The feeder has no hopper scale: it sets the level to full now and counts down from here." }
+          : { title: "Zero the tray scale?", yes: "Tray is empty, zero it",
+              body: "This zeroes the scale on whatever is in the weigh tray right now. Only continue if the tray is empty." };
+      },
       tareReturn: null,               // element focused before the modal opened
       footNote: "Talks to the feeder at /api/status, /api/dispense and /api/schedule.",
 
@@ -493,9 +513,10 @@ document.addEventListener("alpine:init", function () {
       get gaugeColor() { return !this.ready ? "var(--line)" : this.pct < 20 ? "var(--bad)" : this.pct < 40 ? "var(--warn)" : "var(--good)"; },
       get battClass() { return !this.ready ? "" : this.status.batteryLow ? "bad" : this.status.battery < 6.8 ? "warn" : ""; },
       get dispenseSub() {
-        if (!this.ready) return "runs one feed cycle";
-        return this.status.dispensing ? "dispensing… " + (this.status.phase || "")
-             : this.status.batteryLow ? "locked out: battery low" : "runs one feed cycle";
+        if (!this.ready) return "throws one pocket";
+        if (this.status.dispensing) return this.status.phase ? "dispensing… " + this.status.phase
+             : "next round soon · " + this.status.roundsLeft + " left";
+        return this.status.batteryLow ? "locked out: battery low" : "throws one pocket";
       },
       get pill() {
         if (this.mode === "live") return { cls: "online", text: this.isSim ? "online · sim" : "online" };
@@ -526,6 +547,11 @@ document.addEventListener("alpine:init", function () {
         if (ms < 0) ms = 0;
         var m = Math.round(ms / 60000), h = Math.floor(m / 60);
         return this.fmtClock(iso) + " (in " + (h ? h + "h " : "") + (m % 60) + "m)";
+      },
+      fmtDay: function (iso) {
+        if (!iso) return "–";
+        var d = new Date(iso); if (isNaN(d)) return iso;
+        return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" }) + ", " + this.fmtClock(iso);
       },
       fmtTime12: function (hhmm) {
         var p = hhmm.split(":"), h = +p[0], s = h >= 12 ? "PM" : "AM"; h = h % 12 || 12;
@@ -559,20 +585,26 @@ document.addEventListener("alpine:init", function () {
           .catch(function (e) { self.toast(e.message); });
       },
       pushSchedule: function (list) {
-        var self = this, body = list.map(function (x) { return { time: x.time, on: !!x.on }; });
+        var self = this, body = list.map(function (x) {
+          return { time: x.time, on: !!x.on, days: x.days || ["Sun", "Mon", "Wed", "Fri"], rounds: x.rounds || 3 };
+        });
         if (this.mode === "demo") { this.demo.schedule = body; this.status = this.demo.tick(); return; }
         this.api("/api/schedule", { method: "POST", body: JSON.stringify(body) })
           .then(function () { self.toast("Schedule saved"); self.poll(); }).catch(function (e) { self.toast(e.message); });
       },
 
       // ---------- actions ----------
-      dispense: function () {
-        var self = this;
-        if (this.mode === "demo") { this.demo.dispense(); this.status = this.demo.tick(); return; }
-        this.post("/api/dispense", "Feed cycle started").then(function () { self.$dispatch("history-refresh"); });
+      dispense: function (rounds) {
+        var self = this, n = rounds || 1;
+        if (this.mode === "demo") { this.demo.dispense(n); this.status = this.demo.tick(); return; }
+        this.api("/api/dispense", { method: "POST", body: JSON.stringify({ rounds: n }) })
+          .then(function () { self.toast(n > 1 ? "Feeding started: " + n + " rounds, each weighed before it is thrown" : "Feed cycle started");
+                              self.poll(); self.$dispatch("history-refresh"); })
+          .catch(function (e) { self.toast(e.message); });
       },
-      openTare: function () {
-        if (this.mode === "demo") { this.toast("Tare (demo)"); return; }
+      openTare: function (kind) {
+        this.confirmKind = kind || "tare";
+        if (this.mode === "demo") { this.toast(this.confirmKind === "tare" ? "Tray scale zeroed (demo)" : "Refilled (demo)"); return; }
         var self = this;
         this.tareReturn = document.activeElement;
         this.tareOpen = true;
@@ -583,14 +615,18 @@ document.addEventListener("alpine:init", function () {
         this.tareOpen = false;
         if (back && back.focus) this.$nextTick(function () { back.focus(); });
       },
-      confirmTare: function () { this.closeTare(); this.post("/api/tare", "Tared"); },
+      confirmTare: function () {
+        this.closeTare();
+        if (this.confirmKind === "refilled") this.post("/api/refilled", "Count restarted at full");
+        else this.post("/api/tare", "Tray scale zeroed");
+      },
       trapTab: function (ev) {                                    // keep Tab inside the two dialog buttons
         var first = this.$refs.tareCancel, last = this.$refs.tareConfirm;
         if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
         else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
       },
       toggle: function (item) {
-        this.pushSchedule(this.sorted.map(function (x) { return { time: x.time, on: x.time === item.time ? !x.on : x.on }; }));
+        this.pushSchedule(this.sorted.map(function (x) { return Object.assign({}, x, { on: x.time === item.time ? !x.on : x.on }); }));
       },
       remove: function (item) {
         this.pushSchedule(this.sorted.filter(function (x) { return x.time !== item.time; }));
@@ -598,7 +634,7 @@ document.addEventListener("alpine:init", function () {
       addTime: function () {
         var v = this.newTime; if (!v) return;
         if (this.sorted.some(function (x) { return x.time === v; })) { this.toast("Already scheduled"); return; }
-        this.pushSchedule(this.sorted.concat([{ time: v, on: true }]));
+        this.pushSchedule(this.sorted.concat([{ time: v, on: true, days: ["Sun", "Mon", "Wed", "Fri"], rounds: 3 }]));
       },
 
       // ---------- demo stand-in (used only when no server answers) ----------
@@ -606,19 +642,21 @@ document.addEventListener("alpine:init", function () {
         this.mode = "demo";
         this.footNote = "No feeder answered, so this page is running on built-in example data. Start sim_server.py or flash the ESP32 to go live.";
         this.demo = {
-          grams: 3600, full: 5000, last: null, busyUntil: 0,
-          schedule: [{ time: "08:00", on: true }, { time: "13:00", on: true }, { time: "18:00", on: true }, { time: "22:00", on: false }],
-          dispense: function () { if (Date.now() < this.busyUntil) return; this.busyUntil = Date.now() + 6000;
-            var self = this; setTimeout(function () { self.grams = Math.max(0, self.grams - 12); self.last = new Date().toISOString(); }, 6000); },
+          grams: 2800, full: 3100, last: null, busyUntil: 0,
+          schedule: [{ time: "08:00", on: true, days: ["Sun", "Mon", "Wed", "Fri"], rounds: 3 }],
+          dispense: function (n) { if (Date.now() < this.busyUntil) return; this.busyUntil = Date.now() + 6000;
+            var self = this; setTimeout(function () { self.grams = Math.max(0, self.grams - 123 * (n || 1)); self.last = new Date().toISOString(); }, 6000); },
           tick: function () {
             var now = new Date(), next = null, best = 1e12;
             this.schedule.filter(function (x) { return x.on; }).forEach(function (x) {
               var p = x.time.split(":"), d = new Date(now); d.setHours(+p[0], +p[1], 0, 0); if (d <= now) d.setDate(d.getDate() + 1);
               if (d - now < best) { best = d - now; next = d.toISOString(); }
             });
-            return { sim: true, time: now.toISOString(), levelPct: this.grams / this.full * 100, hopperGrams: this.grams,
-              lastDispense: this.last, nextDispense: next, portionGrams: 12.2, battery: 7.9, batteryLow: false, rtcSynced: true,
-              dispensing: Date.now() < this.busyUntil, phase: "demo", lastError: null, schedule: this.schedule };
+            return { sim: true, time: now.toISOString(), levelPct: this.grams / this.full * 100, hopperGrams: this.grams, hopperFullGrams: this.full, lastRefill: null, trayGrams: 0, roundGrams: 123,
+              lastDispense: this.last, nextDispense: next, portionGrams: 123, battery: 7.9, batteryLow: false, rtcSynced: true,
+              dispensing: Date.now() < this.busyUntil, phase: "demo", lastError: null, schedule: this.schedule,
+              roundsLeft: 0, feedingsLeft: Math.floor(this.grams / 369), refillBy: null,
+              refillNeeded: this.grams < 1107, refillNote: this.grams < 1107 ? "Top up soon (demo)" : null };
           }
         };
         this.status = this.demo.tick();

@@ -25,3 +25,4 @@ cad/scripts/output/
 # Virtual environments
 .venv/
 venv/
+cad/previews/_*

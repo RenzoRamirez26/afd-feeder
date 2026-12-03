@@ -1,14 +1,22 @@
 /*
   Automated Food Dispenser (AFD) — ESP32 firmware
-  Doc No. AFD-003  Rev. B
+  Doc No. AFD-003  Rev. C  (rod layout: feed wheel, weigh tray, shutter)
 
   What it does:
     - Joins Wi-Fi (falls back to its own access point "TankFeeder-Setup")
     - Syncs time by NTP; keeps a DS3231 as backup on the real build
     - Serves the dashboard and the JSON API (same contract as sim/sim_server.py)
-    - Runs the feeding schedule and a non-blocking dispense state machine
-    - Detects a jammed valve (backs off and retries JAM_RETRIES times first), locks out on low
-      battery, persists the schedule
+    - Runs the feeding schedule (time, days of the week, rounds per feeding) and a non-blocking
+      dispense state machine; a feeding of N rounds is thrown ROUND_GAP_S apart
+    - Doses each round BY WEIGHT: the feed wheel turns 45 degrees at a time (about 12 g) until the weigh
+      tray holds the round's weight, the disc spins up, the shutter opens and the tray empties onto it.
+      What a round misses or overshoots is carried into the next round of the same feeding
+    - COUNTS the hopper level down from each refill (there is no hopper scale): POST /api/refilled sets it
+      to HOPPER_FULL_GRAMS, every gram the tray weighs comes off it, and the count survives a reboot
+    - Warns when the hopper will not last until the next refill (Thursday, REFILL_WDAY) plus one spare
+      feeding, so a short fill is caught on Friday, before the unattended weekend
+    - Detects a jammed wheel (backs off and retries JAM_RETRIES times first) and an empty or bridged
+      hopper (turns that add no weight), locks out on low battery, persists the schedule
     - Keeps 24 h of history in RAM (1440 one-minute samples of hopper grams and battery,
       plus one at the start and end of every cycle; 12 bytes each, about 17 KB) and serves it at GET /api/history
       as {intervalSec, samples:[{t,g,v}]}, streamed so no large JSON document is built
@@ -43,28 +51,35 @@ void hal_sim_clearJam();
 WebServer   server(80);
 Preferences prefs;
 
-struct ScheduleEntry { uint8_t hour, minute; bool enabled; };
+struct ScheduleEntry { uint8_t hour, minute; bool enabled; uint8_t days, rounds; };   // days: DAY_* bits
+const char *DAY_NAMES[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 ScheduleEntry schedule[MAX_SCHEDULE];
 int           scheduleCount = 0;
 
-// Order: drop one portion into the still bowl, weigh it, then spin the disc to throw it.
-enum Phase { IDLE, OPEN_VALVE, HOME, BACK_OFF, SETTLE_PORTION, WEIGH_PORTION,
-             SPIN_UP, SCATTER, SPIN_DOWN, SETTLE, WEIGH };
+// Order: turn the wheel and weigh until the round is in the still tray, spin the disc up, open the shutter.
+enum Phase { IDLE, OPEN_VALVE, HOME, BACK_OFF, SETTLE_TRAY, WEIGH_TRAY,
+             SPIN_UP, RELEASE, SCATTER, SPIN_DOWN, SETTLE, WEIGH };
 Phase     phase        = IDLE;
 uint32_t  phaseStart   = 0;
 long      stepsLeft    = 0;
 uint32_t  lastStepUs   = 0;
-uint8_t   jamRetries   = 0;     // back-off attempts used in this cycle
-bool      leftHome     = false; // the magnet we started on has left S1, so the rotor really moved
+uint8_t   jamRetries   = 0;     // back-off attempts used in this turn of the wheel
+bool      leftHome     = false; // the magnet we started on has left S1, so the wheel really moved
 uint8_t   motorDuty    = 0;
-bool      valveOpen    = false;
+uint8_t   roundsLeft   = 0;     // rounds of the current feeding not started yet
+uint32_t  nextRoundMs  = 0;     // when the next round may start
+float     roundTarget  = PORTION_GRAMS_NOMINAL;   // grams this round aims for
+float     owedGrams    = 0;     // what earlier rounds of this feeding fell short (+) or overshot (-)
+float     trayPrev     = 0;     // tray reading after the last turn
+uint8_t   indexesDone  = 0;     // turns of the wheel in this round
+uint8_t   emptyIndexes = 0;     // turns in a row that added almost nothing
+bool      ranShort     = false; // the hopper ran out during this round
 
 time_t    lastDispense = 0;
-float     lastPortion  = NAN;
-float     gramsBefore  = NAN;
-float     bowlBefore   = NAN;   // bowl reading just before the drop (should be about 0)
-float     lastBowl     = NAN;
-float     lastGrams    = NAN;
+time_t    lastRefill   = 0;
+float     lastPortion  = NAN;   // grams the last round really threw
+float     lastTray     = NAN;
+float     lastGrams    = HOPPER_FULL_GRAMS;   // hopper level, COUNTED down from the last refill
 String    lastError;
 int       lastMinuteChecked = -1;
 bool      timeSynced   = false;
@@ -85,7 +100,7 @@ uint32_t lastHistoryMs = 0;
 void historyPush() {
   HistorySample &s = history[historyHead];
   s.epoch = (uint32_t)time(nullptr);
-  s.grams = isNaNf(lastGrams) ? 0.0f : lastGrams;
+  s.grams = lastGrams;
   s.volts = hal_batteryVolts();
   historyHead = (historyHead + 1) % HISTORY_MAX;
   if (historyCount < HISTORY_MAX) historyCount++;
@@ -94,8 +109,8 @@ void historyPush() {
 const char *phaseName(Phase p) {
   switch (p) {
     case OPEN_VALVE: return "open valve"; case HOME: return "home"; case BACK_OFF: return "back off";
-    case SETTLE_PORTION: return "settle"; case WEIGH_PORTION: return "weigh portion";
-    case SPIN_UP: return "spin up"; case SCATTER: return "scatter"; case SPIN_DOWN: return "spin down";
+    case SETTLE_TRAY: return "settle"; case WEIGH_TRAY: return "weigh tray";
+    case SPIN_UP: return "spin up"; case RELEASE: return "release"; case SCATTER: return "scatter"; case SPIN_DOWN: return "spin down";
     case SETTLE: return "settle"; case WEIGH: return "weigh"; default: return "";
   }
 }
@@ -114,17 +129,67 @@ String isoTime(time_t t) {
   return String(buf);
 }
 
+// Time of schedule entry i on the day `dayOffset` days from `now`, or 0 if it does not run that day.
+time_t entryTimeOn(const struct tm &now, int dayOffset, int i) {
+  if (!schedule[i].enabled) return 0;
+  struct tm c = now; c.tm_mday += dayOffset; c.tm_hour = schedule[i].hour; c.tm_min = schedule[i].minute; c.tm_sec = 0;
+  c.tm_isdst = -1;
+  time_t t = mktime(&c);                                   // normalises the date and sets tm_wday
+  return (schedule[i].days & (1 << c.tm_wday)) ? t : 0;
+}
+
 time_t nextScheduled() {
   struct tm now; if (!nowLocal(now)) return 0;
   time_t nowT = mktime(&now), best = 0;
-  for (int i = 0; i < scheduleCount; i++) {
-    if (!schedule[i].enabled) continue;
-    struct tm c = now; c.tm_hour = schedule[i].hour; c.tm_min = schedule[i].minute; c.tm_sec = 0;
-    time_t ct = mktime(&c);
-    if (ct <= nowT) ct += 86400;
-    if (!best || ct < best) best = ct;
-  }
+  for (int d = 0; d <= 7; d++)
+    for (int i = 0; i < scheduleCount; i++) {
+      time_t t = entryTimeOn(now, d, i);
+      if (t > nowT && (!best || t < best)) best = t;
+    }
   return best;
+}
+
+// The next refill (REFILL_WDAY at REFILL_HOUR:00) after now.
+time_t nextRefill(const struct tm &now, time_t nowT) {
+  for (int d = 0; d <= 7; d++) {
+    struct tm c = now; c.tm_mday += d; c.tm_hour = REFILL_HOUR; c.tm_min = 0; c.tm_sec = 0; c.tm_isdst = -1;
+    time_t t = mktime(&c);
+    if (c.tm_wday == REFILL_WDAY && t > nowT) return t;
+  }
+  return 0;
+}
+
+// Grams the feedings until the next refill need (plus SPARE_FEEDINGS), and how many feedings the hopper covers.
+struct RefillCheck { float needGrams; int feedingsLeft; time_t refillAt; bool known; };
+RefillCheck refillCheck(float hopperGrams) {
+  RefillCheck r = { 0, 0, 0, false };
+  struct tm now; if (!nowLocal(now)) return r;
+  time_t nowT = mktime(&now);
+  r.refillAt = nextRefill(now, nowT);
+  const float perPocket = PORTION_GRAMS_NOMINAL;           // a round is dosed to this weight
+  int order[MAX_SCHEDULE]; for (int i = 0; i < scheduleCount; i++) order[i] = i;     // by time of day
+  for (int a = 1; a < scheduleCount; a++)
+    for (int b = a; b > 0 && schedule[order[b]].hour * 60 + schedule[order[b]].minute <
+                             schedule[order[b - 1]].hour * 60 + schedule[order[b - 1]].minute; b--) {
+      int t = order[b]; order[b] = order[b - 1]; order[b - 1] = t;
+    }
+  float cum = roundsLeft * perPocket;                      // rounds of a feeding already under way
+  r.needGrams = cum;
+  bool covering = cum <= hopperGrams;
+  int spares = 0;
+  for (int d = 0; d < 28; d++)
+    for (int k = 0; k < scheduleCount; k++) {
+      int i = order[k];
+      time_t t = entryTimeOn(now, d, i);
+      if (t <= nowT) continue;
+      float g = schedule[i].rounds * perPocket;
+      if (t < r.refillAt) r.needGrams += g;
+      else if (spares < SPARE_FEEDINGS) { r.needGrams += g; spares++; }
+      cum += g;
+      if (covering && cum <= hopperGrams) r.feedingsLeft++; else covering = false;
+    }
+  r.known = true;
+  return r;
 }
 
 void seedClockFromRtc() {
@@ -141,11 +206,13 @@ void loadSchedule() {
     snprintf(k, 8, "h%d", i); schedule[i].hour    = prefs.getUChar(k, 8);
     snprintf(k, 8, "m%d", i); schedule[i].minute  = prefs.getUChar(k, 0);
     snprintf(k, 8, "e%d", i); schedule[i].enabled = prefs.getBool(k, true);
+    snprintf(k, 8, "d%d", i); schedule[i].days    = prefs.getUChar(k, DEFAULT_DAYS);
+    snprintf(k, 8, "p%d", i); schedule[i].rounds  = prefs.getUChar(k, DEFAULT_ROUNDS);
   }
   prefs.end();
   if (scheduleCount == 0) {
-    scheduleCount = 4;
-    schedule[0] = {8, 0, true}; schedule[1] = {13, 0, true}; schedule[2] = {18, 0, true}; schedule[3] = {22, 0, false};
+    scheduleCount = 1;                                    // DSU: one feeding a day, Sun/Mon/Wed/Fri, half a bucket
+    schedule[0] = {8, 0, true, DEFAULT_DAYS, DEFAULT_ROUNDS};
   }
 }
 
@@ -157,33 +224,72 @@ void saveSchedule() {
     snprintf(k, 8, "h%d", i); prefs.putUChar(k, schedule[i].hour);
     snprintf(k, 8, "m%d", i); prefs.putUChar(k, schedule[i].minute);
     snprintf(k, 8, "e%d", i); prefs.putBool(k, schedule[i].enabled);
+    snprintf(k, 8, "d%d", i); prefs.putUChar(k, schedule[i].days);
+    snprintf(k, 8, "p%d", i); prefs.putUChar(k, schedule[i].rounds);
   }
+  prefs.end();
+}
+
+// The counted hopper level and the time of the last refill survive a reboot.
+void loadHopper() {
+  prefs.begin("feeder", true);
+  lastGrams  = prefs.getFloat("hopG", HOPPER_FULL_GRAMS);
+  lastRefill = (time_t)prefs.getULong("refT", 0);
+  prefs.end();
+}
+
+void saveHopper() {
+  prefs.begin("feeder", false);
+  prefs.putFloat("hopG", lastGrams);
+  prefs.putULong("refT", (uint32_t)lastRefill);
   prefs.end();
 }
 
 // -------------------------------------------------------- dispense cycle --
 bool batteryLow() { return hal_batteryVolts() < BATTERY_LOW_VOLTS; }
 
+// One turn of the wheel: 45 degrees, four pockets from the inlet slots to the outlet slots.
+void beginIndex() {
+  phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = INDEX_LEAD_STEPS; jamRetries = 0; leftHome = false;
+  if (!hal_homeSensed()) {                         // left mid-turn (an earlier fault, or turned by hand):
+    phase = HOME; stepsLeft = STEPS_PER_INDEX;     // finish that turn to the next magnet instead of starting a new one
+    leftHome = true;
+  }
+}
+
+// One round: fill the tray to the round's weight, then throw it.
 bool startDispense(const char *source, String &err) {
   if (phase != IDLE)  { err = "dispense already in progress"; return false; }
   if (batteryLow())   { err = "battery low: dispensing locked out"; return false; }
-  if (!isNaNf(lastGrams) && lastGrams < PORTION_GRAMS_NOMINAL) { err = "hopper empty"; return false; }
+  float t = hal_readTrayGrams();
+  if (isNaNf(t))      { err = "tray scale not answering"; return false; }
   lastError = "";
-  gramsBefore = hal_readGrams();
-  bowlBefore  = hal_readBowlGrams();
-  phase = OPEN_VALVE; phaseStart = millis(); stepsLeft = INDEX_LEAD_STEPS; jamRetries = 0; leftHome = false;
-  if (!hal_homeSensed()) {                         // left mid-index (an earlier fault, or turned by hand):
-    phase = HOME; stepsLeft = STEPS_PER_INDEX;     // finish that index to the next magnet instead of starting a new one
-    leftHome = true; valveOpen = true;
-  }
-  historyPush();                                   // level just before the portion leaves
-  Serial.printf("[cycle] start (%s)\n", source);
+  roundTarget = constrain(PORTION_GRAMS_NOMINAL + owedGrams, PORTION_GRAMS_NOMINAL * 0.5f, TRAY_MAX_GRAMS);
+  trayPrev = t; lastTray = t; indexesDone = 0; emptyIndexes = 0; ranShort = false;
+  historyPush();                                   // level just before the round leaves
+  Serial.printf("[cycle] start (%s): target %.0f g\n", source, roundTarget);
+  if (t >= roundTarget - STEP_GRAMS_NOMINAL / 2) { phase = SPIN_UP; phaseStart = millis(); }   // feed left from a stopped round
+  else beginIndex();
+  return true;
+}
+
+// A feeding: `rounds` rounds of PORTION_GRAMS_NOMINAL each. The first starts now, the rest ROUND_GAP_S apart.
+bool startFeeding(const char *source, int rounds, String &err) {
+  if (roundsLeft) { err = "dispense already in progress"; return false; }
+  if (rounds < 1 || rounds > MAX_ROUNDS) { err = "rounds must be 1 to " + String(MAX_ROUNDS); return false; }
+  owedGrams = 0;
+  if (!startDispense(source, err)) return false;
+  roundsLeft = rounds - 1;
+  if (rounds > 1) Serial.printf("[feeding] %d rounds of %.0f g, %d s apart\n", rounds, PORTION_GRAMS_NOMINAL, ROUND_GAP_S);
   return true;
 }
 
 void abortCycle(const String &why) {
-  hal_motorSetDuty(0); motorDuty = 0; hal_stepperRelease(); valveOpen = false;
+  hal_motorSetDuty(0); motorDuty = 0; hal_stepperRelease(); hal_shutter(false);
+  if (roundsLeft) Serial.printf("[feeding] %u round(s) cancelled\n", roundsLeft);
+  roundsLeft = 0;
   phase = IDLE; lastError = why;
+  saveHopper();
   Serial.printf("[cycle] FAULT: %s\n", why.c_str());
 #if SIMULATE_HARDWARE
   hal_sim_clearJam();
@@ -202,60 +308,66 @@ void runCycle() {
   switch (phase) {
     case IDLE: break;
 
-    case OPEN_VALVE:                       // most of one index, open loop: the next pocket swings over the outlet
+    case OPEN_VALVE:                       // most of one turn, open loop: four full pockets swing over the outlet slots
       if (!hal_homeSensed()) leftHome = true;
-      if (stepIfDue(+1)) { valveOpen = true; phase = HOME; phaseStart = now; stepsLeft = HOME_SEARCH_STEPS; }
+      if (stepIfDue(+1)) { phase = HOME; phaseStart = now; stepsLeft = HOME_SEARCH_STEPS; }
       break;
 
-    case HOME:                             // creep until S1 sees that pocket's magnet; this corrects lost steps
+    case HOME:                             // creep until S1 sees the next pocket's magnet; this corrects lost steps
       if (!hal_homeSensed()) leftHome = true;
-      else if (leftHome) {                 // a magnet, and not the one we started on: the rotor really moved
-        hal_stepperRelease(); valveOpen = false;
+      else if (leftHome) {                 // a magnet, and not the one we started on: the wheel really moved
+        hal_stepperRelease();
         if (jamRetries) Serial.printf("[cycle] jam cleared after %u back-off(s)\n", jamRetries);
-        phase = SETTLE_PORTION; phaseStart = now; break;
+        phase = SETTLE_TRAY; phaseStart = now; break;
       }
-      if (stepIfDue(+1)) {                 // search budget used up: the rotor is stuck short of the magnet
+      if (stepIfDue(+1)) {                 // search budget used up: the wheel is stuck short of the magnet
         if (jamRetries < JAM_RETRIES) {
           jamRetries++;
           Serial.printf("[cycle] no home: backing off, retry %u of %u\n", jamRetries, JAM_RETRIES);
           phase = BACK_OFF; phaseStart = now; stepsLeft = JAM_BACKOFF_STEPS;
         } else {
-          abortCycle("valve did not reach home after " + String(JAM_RETRIES) + " retries (jam?)");
+          abortCycle("wheel did not reach home after " + String(JAM_RETRIES) + " retries (jam?)");
         }
       }
       break;
 
     case BACK_OFF:                         // reverse a few degrees so a caught pellet can drop free, then search again.
-      // The rotor may have stalled anywhere in the index, so allow up to a full index (plus the back-off) this time.
+      // The wheel may have stalled anywhere in the turn, so allow up to a full turn (plus the back-off) this time.
       if (stepIfDue(-1)) { phase = HOME; phaseStart = now; stepsLeft = STEPS_PER_INDEX + JAM_BACKOFF_STEPS; }
       break;
 
-    case SETTLE_PORTION:                   // let the bowl stop swinging before weighing the portion
-      if (dt >= SETTLE_MS) { phase = WEIGH_PORTION; phaseStart = now; }
+    case SETTLE_TRAY:                      // let the tray stop moving before reading it
+      if (dt >= INDEX_SETTLE_MS) { phase = WEIGH_TRAY; phaseStart = now; }
       break;
 
-    case WEIGH_PORTION: {                  // the bowl scale (U7) says how much actually dropped
-      float b = hal_readBowlGrams();
-      lastBowl = b;
-      if (!isNaNf(b) && !isNaNf(bowlBefore)) {
-        lastPortion = b - bowlBefore;
-        if (lastPortion < PORTION_MIN_GRAMS) {
-          abortCycle("no feed reached the bowl (hopper empty or feed bridged?)");
-          break;
-        }
-      }                                    // bowl scale missing: carry on, the hopper difference is the fallback
-      phase = SPIN_UP; phaseStart = now;
+    case WEIGH_TRAY: {                     // how much is in the tray now; what arrived comes off the hopper count
+      float t = hal_readTrayGrams();
+      if (isNaNf(t)) { abortCycle("tray scale stopped answering"); break; }
+      float gain = t - trayPrev;
+      if (gain > 0) lastGrams = max(0.0f, lastGrams - gain);
+      trayPrev = t; lastTray = t; indexesDone++;
+      emptyIndexes = gain < STEP_MIN_GRAMS ? emptyIndexes + 1 : 0;
+      bool enough = t >= roundTarget - STEP_GRAMS_NOMINAL / 2 || t >= TRAY_MAX_GRAMS - STEP_GRAMS_NOMINAL;
+      bool stalled = emptyIndexes >= EMPTY_INDEXES || indexesDone >= MAX_INDEXES_PER_ROUND;
+      if (enough) { phase = SPIN_UP; phaseStart = now; }
+      else if (stalled && t > TRAY_EMPTY_GRAMS) { ranShort = true; phase = SPIN_UP; phaseStart = now; }   // throw what there is
+      else if (stalled) abortCycle("no feed reached the tray (hopper empty or feed bridged?)");
+      else beginIndex();
       break;
     }
 
     case SPIN_UP: {                        // ramp so the suspended unit doesn't jerk
       motorDuty = (uint8_t)min<uint32_t>(MOTOR_DUTY_MAX, (uint32_t)MOTOR_DUTY_MAX * dt / MOTOR_RAMP_MS);
       hal_motorSetDuty(motorDuty);
-      if (dt >= MOTOR_RAMP_MS) { phase = SCATTER; phaseStart = now; }
+      if (dt >= MOTOR_RAMP_MS) { hal_shutter(true); phase = RELEASE; phaseStart = now; }
       break;
     }
 
-    case SCATTER:
+    case RELEASE:                          // shutter open, disc at speed: the four funnels empty onto it
+      if (dt >= RELEASE_MS) { hal_shutter(false); phase = SCATTER; phaseStart = now; }
+      break;
+
+    case SCATTER:                          // keep spinning until the last pellets have left the disc
       if (dt >= MOTOR_RUN_MS) { phase = SPIN_DOWN; phaseStart = now; }
       break;
 
@@ -269,18 +381,31 @@ void runCycle() {
       break;
 
     case WEIGH: {
-      float after = hal_readGrams();
-      float left  = hal_readBowlGrams();   // should be back near zero: the disc threw it all
-      bool bowlOk = !isNaNf(lastBowl) && !isNaNf(bowlBefore);
-      if (!bowlOk && !isNaNf(after) && !isNaNf(gramsBefore)) lastPortion = gramsBefore - after;
-      if (!isNaNf(left) && !isNaNf(bowlBefore) && left - bowlBefore > BOWL_EMPTY_GRAMS)
-        lastError = "feed left in the bowl after scattering (" + String(left - bowlBefore, 1) + " g)";
-      lastGrams = after; lastBowl = left; lastDispense = time(nullptr); phase = IDLE;
+      float left = hal_readTrayGrams();    // should be back near zero: it all went through the shutter
+      float kept = isNaNf(left) ? 0.0f : max(0.0f, left);
+      lastPortion = trayPrev - kept;
+      owedGrams   = roundTarget - lastPortion;
+      if (kept > TRAY_EMPTY_GRAMS) lastError = "feed left in the tray after the release (" + String(kept, 1) + " g)";
+      if (ranShort) {
+        lastError = "hopper ran out: this round threw " + String(lastPortion, 0) + " g of " + String(roundTarget, 0) + " g";
+        if (roundsLeft) Serial.printf("[feeding] %u round(s) cancelled\n", roundsLeft);
+        roundsLeft = 0;
+      }
+      trayPrev = kept; lastTray = isNaNf(left) ? NAN : left; lastDispense = time(nullptr); phase = IDLE;
+      if (roundsLeft) nextRoundMs = millis() + ROUND_GAP_S * 1000UL;
+      saveHopper();
       historyPush();                                   // the drop shows as a clean step
-      Serial.printf("[cycle] done: %.1f g dispensed, %.0f g left\n", lastPortion, after);
+      Serial.printf("[cycle] done: %.1f g thrown in %u turn(s), %.0f g left by count\n", lastPortion, indexesDone, lastGrams);
       break;
     }
   }
+}
+
+void runRounds() {                         // start the next round of a feeding once the pause is over
+  if (!roundsLeft || phase != IDLE || (int32_t)(millis() - nextRoundMs) < 0) return;
+  String err;
+  if (startDispense("round", err)) roundsLeft--;
+  else { lastError = "feeding stopped early: " + err; roundsLeft = 0; }
 }
 
 void checkSchedule() {
@@ -289,8 +414,9 @@ void checkSchedule() {
   if (minuteOfDay == lastMinuteChecked) return;
   lastMinuteChecked = minuteOfDay;
   for (int i = 0; i < scheduleCount; i++)
-    if (schedule[i].enabled && schedule[i].hour == t.tm_hour && schedule[i].minute == t.tm_min) {
-      String err; if (!startDispense("schedule", err)) Serial.printf("[schedule] skipped: %s\n", err.c_str());
+    if (schedule[i].enabled && (schedule[i].days & (1 << t.tm_wday)) &&
+        schedule[i].hour == t.tm_hour && schedule[i].minute == t.tm_min) {
+      String err; if (!startFeeding("schedule", schedule[i].rounds, err)) Serial.printf("[schedule] skipped: %s\n", err.c_str());
       break;
     }
 }
@@ -318,29 +444,52 @@ void fillSchedule(JsonArray arr) {
   for (int i = 0; i < scheduleCount; i++) {
     JsonObject e = arr.add<JsonObject>();
     char buf[8]; snprintf(buf, sizeof buf, "%02d:%02d", schedule[i].hour, schedule[i].minute);
-    e["time"] = buf; e["on"] = schedule[i].enabled;
+    e["time"] = buf; e["on"] = schedule[i].enabled; e["rounds"] = schedule[i].rounds;
+    JsonArray days = e["days"].to<JsonArray>();
+    for (int d = 0; d < 7; d++) if (schedule[i].days & (1 << d)) days.add(DAY_NAMES[d]);
   }
 }
 
 void handleStatus() {
   if (!authed()) return;
-  if (phase == IDLE) lastGrams = hal_readGrams();          // never read while motors run
   JsonDocument doc;
   doc["sim"]          = hal_isSimulated();
   doc["time"]         = isoTime(time(nullptr));
-  doc["hopperGrams"]  = isNaNf(lastGrams) ? 0 : lastGrams;
-  doc["levelPct"]     = isNaNf(lastGrams) ? 0 : constrain(lastGrams / HOPPER_FULL_GRAMS * 100.0f, 0.0f, 100.0f);
+  doc["hopperGrams"]  = lastGrams;                          // counted since the last refill, not weighed
+  doc["hopperFullGrams"] = HOPPER_FULL_GRAMS;
+  doc["levelPct"]     = constrain(lastGrams / HOPPER_FULL_GRAMS * 100.0f, 0.0f, 100.0f);
+  doc["lastRefill"]   = lastRefill ? isoTime(lastRefill) : (const char *)nullptr;
   doc["portionGrams"] = isNaNf(lastPortion) ? PORTION_GRAMS_NOMINAL : lastPortion;
-  if (phase == IDLE) lastBowl = hal_readBowlGrams();
-  if (isNaNf(lastBowl)) doc["bowlGrams"] = (const char *)nullptr;   // bowl scale not answering
-  else                 doc["bowlGrams"] = lastBowl;
+  doc["roundGrams"]   = PORTION_GRAMS_NOMINAL;
+  if (phase == IDLE) lastTray = hal_readTrayGrams();        // never read while motors run
+  if (isNaNf(lastTray)) doc["trayGrams"] = (const char *)nullptr;   // tray scale not answering
+  else                 doc["trayGrams"] = lastTray;
   doc["lastDispense"] = lastDispense ? isoTime(lastDispense) : (const char *)nullptr;
   time_t nx = nextScheduled();
   doc["nextDispense"] = nx ? isoTime(nx) : (const char *)nullptr;
   doc["battery"]      = hal_batteryVolts();
   doc["batteryLow"]   = batteryLow();
   doc["rtcSynced"]    = timeSynced;
-  doc["dispensing"]   = phase != IDLE;
+  doc["dispensing"]   = phase != IDLE || roundsLeft > 0;
+  doc["roundsLeft"]   = roundsLeft;
+  {
+    RefillCheck rc = refillCheck(lastGrams);
+    float have = lastGrams;
+    bool need = rc.known && have < rc.needGrams;
+    doc["feedingsLeft"] = rc.feedingsLeft;
+    doc["refillBy"]     = rc.refillAt ? isoTime(rc.refillAt) : (const char *)nullptr;
+    doc["refillNeeded"] = need;
+    if (need) {
+      struct tm t; nowLocal(t);
+      bool weekend = t.tm_wday == 5 || t.tm_wday == 6 || t.tm_wday == 0;    // Fri, Sat, Sun
+      char note[160];
+      snprintf(note, sizeof note, "%s: %.0f g left by count, %.0f g needed until the %s refill (one spare feeding included)",
+               weekend ? "Top up before the weekend" : "Top up soon", have, rc.needGrams, DAY_NAMES[REFILL_WDAY]);
+      doc["refillNote"] = note;
+    } else {
+      doc["refillNote"] = (const char *)nullptr;
+    }
+  }
   doc["phase"]        = phaseName(phase);
   doc["lastError"]    = lastError.length() ? lastError.c_str() : (const char *)nullptr;
   doc["apMode"]       = apMode;
@@ -371,9 +520,21 @@ void handleHistory() {
   server.sendContent("");                                  // terminates the chunked body
 }
 
-void handleDispense() {
+void handleDispense() {                 // optional body {"rounds": n}: a whole feeding in rounds; default 1
   if (!authed()) return;
-  String err; bool ok = startDispense("dashboard", err);
+  int rounds = 1;
+  if (server.hasArg("plain") && server.arg("plain").length()) {
+    JsonDocument in;
+    if (deserializeJson(in, server.arg("plain")) || !in.is<JsonObject>()) {
+      JsonDocument out; out["ok"] = false; out["error"] = "bad json"; sendJson(400, out); return;
+    }
+    rounds = in["rounds"] | 1;
+    if (rounds < 1 || rounds > MAX_ROUNDS) {
+      JsonDocument out; out["ok"] = false; out["error"] = "rounds must be 1 to " + String(MAX_ROUNDS);
+      sendJson(400, out); return;
+    }
+  }
+  String err; bool ok = startFeeding("dashboard", rounds, err);
   JsonDocument doc; doc["ok"] = ok; if (!ok) doc["error"] = err;
   sendJson(ok ? 200 : 409, doc);
 }
@@ -394,17 +555,39 @@ void handleSchedulePost() {
     if (n >= MAX_SCHEDULE) break;
     int h = -1, m = -1; sscanf(e["time"] | "", "%d:%d", &h, &m);
     if (h < 0 || h > 23 || m < 0 || m > 59) { out["error"] = "bad time"; sendJson(400, out); return; }
-    schedule[n].hour = h; schedule[n].minute = m; schedule[n].enabled = e["on"] | true; n++;
+    uint8_t days = DEFAULT_DAYS;
+    if (!e["days"].isNull()) {
+      days = 0;
+      for (JsonVariant v : e["days"].as<JsonArray>()) {
+        int d = -1; for (int k = 0; k < 7; k++) if (strcmp(v | "", DAY_NAMES[k]) == 0) d = k;
+        if (d < 0) { out["error"] = "bad day"; sendJson(400, out); return; }
+        days |= 1 << d;
+      }
+      if (!days) { out["error"] = "no days"; sendJson(400, out); return; }
+    }
+    int rounds = e["rounds"] | DEFAULT_ROUNDS;
+    if (rounds < 1 || rounds > MAX_ROUNDS) { out["error"] = "bad rounds"; sendJson(400, out); return; }
+    schedule[n].hour = h; schedule[n].minute = m; schedule[n].enabled = e["on"] | true;
+    schedule[n].days = days; schedule[n].rounds = rounds; n++;
   }
   scheduleCount = n; saveSchedule();
   out["ok"] = true; sendJson(200, out);
 }
 
-void handleTare() {
+void handleTare() {                     // zero the tray scale; only with the tray empty
   if (!authed()) return;
   JsonDocument doc;
-  if (phase != IDLE) { doc["error"] = "busy"; sendJson(409, doc); return; }
-  hal_tare(); lastGrams = hal_readGrams(); doc["ok"] = true; sendJson(200, doc);
+  if (phase != IDLE || roundsLeft) { doc["error"] = "busy"; sendJson(409, doc); return; }
+  hal_tareTray(); trayPrev = 0; lastTray = hal_readTrayGrams(); doc["ok"] = true; sendJson(200, doc);
+}
+
+void handleRefilled() {                 // the hopper was just filled to the mark: restart the count
+  if (!authed()) return;
+  JsonDocument doc;
+  if (phase != IDLE || roundsLeft) { doc["error"] = "busy"; sendJson(409, doc); return; }
+  lastGrams = HOPPER_FULL_GRAMS; lastRefill = time(nullptr); saveHopper(); historyPush();
+  Serial.println("[hopper] refilled to the mark: count reset");
+  doc["ok"] = true; doc["hopperGrams"] = lastGrams; sendJson(200, doc);
 }
 
 void handleNotFound() {
@@ -442,6 +625,7 @@ void setup() {
   Serial.println("\nAFD firmware starting");
   hal_begin();
   loadSchedule();
+  loadHopper();
   seedClockFromRtc();
   connectWifi();
 
@@ -453,9 +637,9 @@ void setup() {
   server.on("/api/schedule",  HTTP_POST, handleSchedulePost);
   server.on("/api/history",   HTTP_GET,  handleHistory);
   server.on("/api/tare",      HTTP_POST, handleTare);
+  server.on("/api/refilled",  HTTP_POST, handleRefilled);
   server.onNotFound(handleNotFound);
   server.begin();
-  lastGrams = hal_readGrams();
   historyPush();                                   // first history point at boot
   lastHistoryMs = millis();
 }
@@ -463,13 +647,13 @@ void setup() {
 void loop() {
   server.handleClient();
   runCycle();
+  runRounds();
   checkSchedule();
-  hal_tick(millis(), valveOpen, motorDuty);
+  hal_tick(millis(), motorDuty);
 
   // history: one sample a minute, taken between cycles (the WEIGH phase adds its own)
   if (phase == IDLE && millis() - lastHistoryMs >= HISTORY_INTERVAL_MS) {
     lastHistoryMs = millis();
-    lastGrams = hal_readGrams();
     historyPush();
   }
 

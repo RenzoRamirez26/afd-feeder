@@ -14,9 +14,11 @@ from the doc's menu when a snapshot needs to go in this folder.
 
 ## Generated here
 
-- `architecture/` — `make_architecture.py` draws the system block diagram as SVG, PDF and an editable draw.io file.
-- `bom/` — `generate_bom.py` builds the bill of materials PDF (Rev. B reflects the model findings).
-- `drawings/` — dimensioned part drawings, produced by the scripts in `cad/scripts`.
+- `architecture/` — `make_architecture.py` draws the system block diagram as SVG, PDF and an editable draw.io file (Rev. B is the rod layout).
+- `contract.md` — every number the design hangs on and where it came from. `decisions.md` — what was decided and why. `print-fits.md` — resin fits and the fit-test print.
+- `bom/` — `generate_bom.py` builds the bill of materials PDF (Rev. D is the rod layout).
+- `model/` — `feed_model.py` (`make model`) follows the feed from the hopper to where it lands in the tank and writes `RESULTS.md` with three plots. It reads its geometry from `cad/layout/rod_feeder.py` and its timing from `config.h`.
+- `drawings/` — the dimensioned drawing of the first flinger disc (earlier layout). The rod layout's drawings are in `cad/previews/`.
 - `diagrams/tank_feeder_diagrams.html` — the early mechanical elevation sketch and the feeder-to-phone overview. Open in a browser.
 - `charter/AFD_Charter_Gap_Analysis.xlsx` — what the charter template asks for versus what exists.
 
@@ -29,10 +31,8 @@ Notebook sketches from the brainstorming phase (first ideas, a dimensioned secti
 Course handouts and the SRAC fish nutrition paper the feeding-rate model draws on.
 Not our work; kept here so the design decisions can be traced to them.
 
-## Open design decisions (from the model)
+## Open design questions
 
-1. Valve motor: decided 2026-12-01, a NEMA 17 with a 5.18:1 planetary gearbox (see decisions.md).
-2. Suspension: three lines instead of one rope and swivel, to stop counter-rotation.
-3. Metering: pocket volume with a fixed lower plate; rotor ports about 22°, not 40°.
-4. Battery: two cells with a buck converter (one cell would need a boost converter instead).
-5. Disc speed cap: 96 to 165 RPM at 0.10 m above the water, to be calibrated by a throw test.
+The current list is under *Not checked yet* in [`contract.md`](contract.md); the main ones are also in the top-level README.
+Decisions already made, with their reasons, are in [`decisions.md`](decisions.md). The earlier layout's questions (valve
+motor, three-line suspension, port width, disc speed cap) were settled or dropped when the rod layout replaced it.

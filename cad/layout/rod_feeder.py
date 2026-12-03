@@ -1,0 +1,1026 @@
+"""AFD feeder, rod layout: four closed modules on one fixed hollow rod (Lorenzo's sketches of 2026-12-02).
+
+  1 HOPPER      a ring round the rod; its floor sheds feed to four slots
+  2 METERING    a thin feed wheel (8 pockets) carries feed from four inlet slots to four outlet slots, 45 deg on;
+                under each outlet a funnel of the weigh tray, which hangs on one 1 kg load cell; a shutter under the
+                tray, turned 45 deg by a small servo and a link, lets the four funnels empty through four holes.
+                A Hall switch in the top plate reads a magnet on each land of the wheel: one is under it at every stop.
+                Slots, pockets and the lands between them are sized so that no pocket is ever open to an inlet and
+                an outlet at once: 4 slots in + 4 out in 360 deg leaves 45 deg for one slot, one pocket and two seals.
+                Round 44 mm ports cannot do that at this radius (they span 39 deg), so these are 10 deg slots.
+                Sized for feed from 0.5 to 3 mm. Where feed lies against a gap, the gap is 0.3 mm: under the
+                wheel (it rides on two thrust rings that tall), at a rim round each inlet slot over the wheel,
+                and where each funnel's mouth ends over the shutter. Under the shutter, feed is falling: each
+                floor hole is wider than the shutter's hole, with a collar to 1 mm under the shutter (a weighed
+                part may not come nearer a fixed one).
+                The wheel's motor stands in one sealed bay on the module's top plate; the controller board
+                and the battery (two 18650 cells) share the other.
+  3 SPREADER    disc, hub cone and six curved vanes (they start on the cone and follow its slope) on a sleeve
+                that turns on two bearings round the rod
+  4 BASE        the disc's motor, gears and driver, pinned to the rod's lower end
+
+The rod is fixed and hollow and carries everything; the feeder hangs from its top. For the prototype the rod is
+resin, in two lengths joined inside the metering hub; the final build uses a metal tube.
+
+POWER is the battery in the electronics bay, with its protection board, fuse and switch; the 5 V regulator is on the
+controller board. The charging port (with a rubber cap) and the switch sit near the top of the bay's outer wall,
+facing sideways under a hood. No cable enters from outside. CABLES run inside the rod: from the
+electronics bay along a channel cut in the top plate (the hopper's floor closes it), through a cross hole into the
+rod, across to the motor bay, and down to the base, where they leave through a hole in the rod and its boss.
+The load cell's cable goes down a chase on the housing wall, from the electronics bay straight to the cell's
+fixed end.
+
+The hopper has no scale: the tray weighs every gram that leaves, so the level is counted down from each refill
+(refill to the same mark every time).
+
+Drawn: every screw, the cable holes and channels, involute gear teeth, the shutter's hangers and linkage, bay lids
+with gaskets, the cables, and the Hall switch with its eight magnets. Not drawn: heat-set inserts, pinion set
+screws, the gasket under the hopper.
+Bought parts are datasheet stand-ins; check them against the parts in hand. Gears on the sleeve are bonded.
+
+Units mm, +Z up, z = 0 at the bottom of the base. Angles from +X; inlets at 0/90/180/270, outlets at 45/135/225/315.
+"""
+
+import math
+
+import build123d as bd
+
+from cad import model
+
+# ---- numbers the layout hangs on --------------------------------------------------------------------------------
+PELLET_MIN, PELLET_MAX = 0.5, 3.0  # the design range: fry crumble to a 3 mm pellet (the feed in use is about 1.5 to 2 mm)
+FLOOR_HOLE_D = 50.0  # the four holes in the housing floor, wider than the shutter's so falling feed never meets their edge
+GAPS = {  # every gap feed can reach, mm
+    "wheel to its floor": 0.3,
+    "wheel to the top plate": 0.3,  # at the rims round the inlet slots; 0.7 everywhere else
+    "funnel mouths to the shutter": 0.3,
+    "shutter to the collars under it": 1.0,  # a weighed part beside a fixed one: it cannot be under 0.9
+}
+RESTING = ("wheel to its floor", "wheel to the top plate", "funnel mouths to the shutter")  # feed lies against these
+RIM_W = 3.0  # width of the sealing rims under the top plate
+RING_IN = 3.0  # the inner thrust ring under the wheel reaches this far out from the hub
+GAP_PAIRS = {  # the two parts each gap lies between, measured on the built solids
+    "wheel to its floor": ("lands", "wheel_floor"),  # the wheel between its two thrust rings, which ride on the floor
+    "wheel to the top plate": ("feed_wheel", "metering_top"),
+    "funnel mouths to the shutter": ("funnels", "shutter"),  # the funnels alone: the tray's hangers carry the shutter
+    "shutter to the collars under it": ("shutter", "metering_body"),
+}
+PORT_D, PORT_R = 44.0, 66.0  # round ports below the tray: over 6 pellet widths; centre 55 % of the disc radius
+SLOT_DEG, SLOT_R0, SLOT_R1 = 10.0, 58.0, 88.0  # slots above the tray: hopper outlets, wheel pockets, wheel outlets
+SEAL_DEG = 3.0  # land a pocket must overlap on each side while it passes from inlet to outlet
+PORTION_G = 123.0  # one round of a feeding
+INLETS, OUTLETS = (0, 90, 180, 270), (45, 135, 225, 315)
+BULK_DENSITY, FILL = 0.45, 0.9
+
+ROD_OD, ROD_BORE = 25.0, 12.0  # prototype: resin; final: metal tube
+BRG_ID, BRG_OD, BRG_W = 25.0, 37.0, 7.0  # 6805-2RS, two of them
+PIN_D = 4.0  # cross pins through hubs and rod
+CABLE_W = 8.0  # width of every cable hole and channel
+PIN_Y = 9.0  # the cross pins sit this far off the rod's axis, inside its wall, so the bore stays clear for cables
+
+BASE_R, BASE_H = 85.0, 84.0
+DISC_R, DISC_Z, DISC_FLOOR = 120.0, 88.0, 3.0
+CONE_R, CONE_DEG = 60.0, 40.0
+SLEEVE_IN, SLEEVE_OUT = 16.0, 22.5
+VANES, VANE_H, VANE_T = 6, 20.0, 2.4
+VANE_R0, VANE_R1 = SLEEVE_OUT - 0.5, DISC_R - 2.0  # from the sleeve, up over the cone, out to the rim
+# Each vane keeps one angle to the radius all along (a log spiral). Positive = it trails the radius, negative = it
+# leads. The disc turns CCW. Leading vanes: feed drops at four fixed points, and trailing vanes threw it in four arcs
+# with gaps between; vanes that lead spread each drop point's feed over more than a quarter turn (docs/model).
+VANE_LAG_DEG = -25.0
+DISC_GEAR_T, DISC_PINION_T = 48, 16
+GEAR_M, PRESSURE_DEG, BACKLASH, CENTRE_EXTRA = 1.5, 20.0, 0.15, 0.2
+GEAR_Z, GEAR_FACE = 70.0, 10.0  # the disc's gears
+
+MET_Z, MET_H, MET_R = 161.0, 85.0, 116.0  # metering module: bottom, height, outer radius
+PLATE_T = 8.0  # top plate; the cable channel is cut 5 deep into it
+HUB_R = 20.0
+WHEEL_H, WHEEL_R = 20.0, 90.0
+RIM_T, PINION_T = 125, 36  # wheel's rim gear and the motor's pinion
+TRAY_H, FUNNEL_TOP_D = 30.0, 80.0
+CELL = (80.0, 12.7, 12.7)  # 1 kg bar load cell
+HALL_AT = (68.0, 5.7)  # the Hall switch, along the bay's axes: out from the rod, and to one side of the cable channel
+MAGNET = (6.0, 3.0)  # N52 disc magnets in the wheel's top face, one on each land between pockets
+BATTERY = (21.0, 77.0, 41.0)  # holder for two 18650 cells in series (7.4 V): thick, long, tall
+BAY_INSIDE_H = 138.0  # electronics bay: the board (80 tall) with the battery on a shelf above it
+BAY_DEPTH = 40.0  # ... and deep enough for the ESP32, which stands 20 mm off the board on its sockets
+PORT_Y, PORT_DROP, SWITCH_DROP = 45.0, 17.0, 38.0  # charging port and switch: one above the other in the bay's outer
+# wall, facing sideways, at the end of the bay beside the battery; heights are measured down from the bay's rim
+HOOD = (32.0, 29.5, 56.0)  # the hood over them: how far it sticks out, and where its two cheeks stand across the bay
+BAY_DEG, MOTOR_DEG = 22.5, 202.5  # electronics bay and motor bay; the cable channel runs straight between them
+HALL_DEG = BAY_DEG + math.degrees(math.atan2(HALL_AT[1], HALL_AT[0]))  # ... so a magnet sits here whenever the wheel is at rest
+E_BODY = (65, 110, 155, 250, 295, 335)  # screws: top plate to housing
+E_HOPPER = (80, 140, 260, 320)  # screws: hopper to top plate
+STRAPS = (12, 102, 192, 282)  # the shutter's hangers
+TABS = (88, 132, 272)  # keys that stop the wheel floor turning
+
+# the shutter's linkage, all in plan: the servo's horn pulls a link pinned to the shutter
+PIN_R, HORN, SERVO_AT = 33.0, 17.9, (0.0, 74.0)
+LINK = math.sqrt(math.hypot(*SERVO_AT) ** 2 - (PIN_R + HORN) ** 2)  # link square to both cranks at mid stroke
+PIN_MID = 90 - math.degrees(math.atan2(LINK, PIN_R + HORN))
+PIN_CLOSED, PIN_OPEN = PIN_MID - 22.5, PIN_MID + 22.5
+
+HOP_Z, HOP_H, HOP_R = MET_Z + MET_H, 296.0, 95.5  # as tall as the Form 3L prints in one piece
+RIDGE_SLOPE = 40.0  # hopper floor slopes; pellets rest at about 30 to 35 deg
+ROD_TOP = HOP_Z + HOP_H + 45.0
+
+FORM_3L = (335.0, 200.0, 300.0)
+
+GROUPS = {  # colour code, one colour per module
+    "Hopper": "#cfe0ee",
+    "Feed": "#e8741c",
+    "Metering": "#5fb3a6",
+    "Spreader": "#4f6aa3",
+    "Base": "#b9a6cf",
+    "Rod": "#57a86a",
+    "Bought parts": "#4b5866",
+    "Screws and pins": "#11161c",
+    "Seals": "#e3b23c",
+    "Cables": "#b0206a",
+}
+SCREW = {2: (1.9, 1.6), 3: (2.75, 3.0), 4: (3.5, 4.0)}  # socket cap head: radius, height
+
+
+# ---- small shapes ------------------------------------------------------------------------------------------------
+def cyl(r, h, z0=0.0, x=0.0, y=0.0):
+    return bd.Cylinder(r, h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)).translate((x, y, z0))
+
+
+def tube(r_in, r_out, h, z0=0.0):
+    return cyl(r_out, h, z0) - cyl(r_in, h, z0)
+
+
+def box(sx, sy, sz, x=0.0, y=0.0, z0=0.0):
+    return bd.Box(sx, sy, sz, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)).translate((x, y, z0))
+
+
+def turned(shape, deg):
+    return shape.rotate(bd.Axis.Z, deg) if deg else shape
+
+
+def pol(r, deg):
+    return r * math.cos(math.radians(deg)), r * math.sin(math.radians(deg))
+
+
+def at_angles(make, angles):
+    out = None
+    for a in angles:
+        s = turned(make(), a)
+        out = s if out is None else out + s
+    return out
+
+
+def at_ports(make, angles):
+    """Union of make() placed at PORT_R on each angle."""
+    return at_angles(lambda: make().translate((PORT_R, 0, 0)), angles)
+
+
+def wedge(deg, h, z0, reach=200.0):
+    """A pie slice +-deg/2 about +X, from the axis out to reach."""
+    a = math.radians(deg / 2)
+    with bd.BuildSketch() as sk:
+        with bd.BuildLine():
+            bd.Polyline(
+                (0, 0), (reach * math.cos(a), -reach * math.sin(a)), (reach * math.cos(a), reach * math.sin(a)), close=True
+            )
+        bd.make_face()
+    return bd.extrude(sk.sketch, h).translate((0, 0, z0))
+
+
+def slot(h, z0, grow=0.0, deg=0.0):
+    """One slot about +X: SLOT_DEG wide, SLOT_R0 to SLOT_R1; grow widens it radially (mm), deg angularly."""
+    return tube(SLOT_R0 - grow, SLOT_R1 + grow, h, z0) & wedge(SLOT_DEG + deg, h, z0)
+
+
+def slot_inscribed_d():
+    """Largest circle that fits a slot: it sits against the outer arc and both sides."""
+    k = math.sin(math.radians(SLOT_DEG / 2))
+    return min(2 * SLOT_R1 * k / (1 + k), SLOT_R1 - SLOT_R0)
+
+
+def tetra(points):
+    """A solid with four flat faces through four points."""
+    faces = [bd.Face(bd.Polyline(*[points[i] for i in tri], close=True)) for tri in ((0, 1, 2), (0, 1, 3), (1, 2, 3), (0, 2, 3))]
+    solid = bd.Solid(bd.Shell(faces))
+    assert solid.volume > 0, "tetra: faces do not close into a solid"
+    return solid
+
+
+def cone(r_bottom, r_top, h, z0):
+    return bd.Cone(r_bottom, r_top, h, align=(bd.Align.CENTER, bd.Align.CENTER, bd.Align.MIN)).translate((0, 0, z0))
+
+
+def bar(p, q, width, h, z0):
+    """A flat bar with round ends from p to q (plan points)."""
+    length, deg = math.hypot(q[0] - p[0], q[1] - p[1]), math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
+    shape = box(length, width, h, length / 2, 0, z0) + cyl(width / 2, h, z0) + cyl(width / 2, h, z0, length)
+    return turned(shape, deg).translate((p[0], p[1], 0))
+
+
+def vane_angle(r):
+    """Plan angle (deg) of a vane's centre line at radius r: VANE_LAG_DEG off the radius everywhere (negative leads)."""
+    return -math.degrees(math.tan(math.radians(VANE_LAG_DEG)) * math.log(r / VANE_R0))
+
+
+def surface_z(r, top):
+    """Height of the spreader's upper surface at radius r: the cone's slope, then the flat disc."""
+    return top + max(0.0, CONE_R - r) * math.tan(math.radians(CONE_DEG))
+
+
+def vane(top, steps=28):
+    """One curved vane: it stands VANE_H tall on the cone, follows its slope down, and runs out to the rim."""
+    radii = [VANE_R0 + (VANE_R1 - VANE_R0) * k / steps for k in range(steps + 1)]
+    half = lambda r: math.degrees(VANE_T / 2 / (r * math.cos(math.radians(VANE_LAG_DEG))))  # noqa: E731
+    outline = [pol(r, vane_angle(r) + half(r)) for r in radii] + [pol(r, vane_angle(r) - half(r)) for r in reversed(radii)]
+    with bd.BuildSketch() as sk:
+        with bd.BuildLine():
+            bd.Polyline(*outline, close=True)
+        bd.make_face()
+    prism = bd.extrude(sk.sketch, 80).translate((0, 0, DISC_Z))
+    low, high = surface_z(VANE_R0, top), surface_z(CONE_R, top)
+    side = [(VANE_R0, low - 1), (CONE_R, high - 1), (VANE_R1, high - 1), (VANE_R1, high + VANE_H), (CONE_R, high + VANE_H)]
+    with bd.BuildSketch(bd.Plane.XZ) as band:  # the vane's side view: 1 mm into the surface, VANE_H above it
+        with bd.BuildLine():
+            bd.Polyline(*side, (VANE_R0, low + VANE_H), close=True)
+        bd.make_face()
+    return prism & bd.revolve(band.sketch, bd.Axis.Z, 360)
+
+
+def xcyl(r, length, x0, y, z):
+    """A cylinder lying along +X from x0."""
+    return bd.Cylinder(r, length, rotation=(0, 90, 0)).translate((x0 + length / 2, y, z))
+
+
+def xz_prism(points, y0, y1):
+    """A side-view outline (x, z) made solid from y0 to y1."""
+    with bd.BuildSketch() as sk:
+        with bd.BuildLine():
+            bd.Polyline(*points, close=True)
+        bd.make_face()
+    return bd.extrude(sk.sketch, y1 - y0).rotate(bd.Axis.X, 90).translate((0, y1, 0))
+
+
+def bay_pt(x, y, z):
+    """A point given along the electronics bay (x out from the rod, y across) in the feeder's own axes."""
+    a = math.radians(BAY_DEG)
+    return (x * math.cos(a) - y * math.sin(a), x * math.sin(a) + y * math.cos(a), z)
+
+
+def cable(points, d, label):
+    """A cable as straight runs with round corners."""
+    shape = None
+    for p, q in zip(points, points[1:], strict=False):
+        v = bd.Vector(*q) - bd.Vector(*p)
+        run = bd.Solid.make_cylinder(d / 2, v.length, bd.Plane(origin=p, z_dir=v.normalized()))
+        shape = run if shape is None else shape + run
+    for p in points:
+        shape += bd.Solid.make_sphere(d / 2).translate(p)
+    return part(shape, label, "Cables")
+
+
+def cable_routes():
+    """Every cable as {label: (points, diameter)}, routed through the holes and channels made for it."""
+    pz = MET_Z + MET_H - PLATE_T  # the top plate's underside; the bays' floors are 4 above it
+    b_in, rim = HOP_R + 0.6, MET_Z + MET_H - PLATE_T + 4 + BAY_INSIDE_H
+    face = b_in + BAY_DEPTH - 8.5  # the board's component side
+    cd = pitch_r(RIM_T) + pitch_r(PINION_T) + CENTRE_EXTRA
+    ch, mz = pz + 5.5, MET_Z  # the channel's centre line; the metering housing's floor
+    port_z, switch_z = rim - PORT_DROP, rim - SWITCH_DROP
+    b = bay_pt
+    # board -> wheel motor: along the channel, straight through the rod's cross hole, into the motor bay
+    motor = [
+        b(face - 2.5, 6, pz + 12),
+        b(face - 8, 4, pz + 7),
+        b(b_in + 6, 1.9, pz + 6),
+        b(b_in - 3, 1.9, ch),
+        b(-(cd - 26), 1.9, ch),
+        b(-(cd - 20.25), 1.9, pz + 7),
+        b(-(cd - 20.25), 1.9, pz + 33),
+    ]
+    # board -> disc motor driver: along the channel, down the rod's bore, out through the base's cable hole
+    disc = [
+        b(face - 2.5, -6, pz + 12),
+        b(face - 8, -4, pz + 7),
+        b(b_in + 6, -1.9, pz + 6),
+        b(b_in - 3, -1.9, ch),
+        b(0.5, -1.9, ch),
+        b(0, -1.9, pz + 2),
+        b(0, -1.9, 19),
+        (-3.0, -1.0, 16.0),
+        (-30.0, 0.0, 16.0),
+        (-58.0, 0.0, 24.0),
+        (-60.6, 0.0, 26.0),
+    ]
+    # board -> load cell and board -> servo: down the chase on the housing wall
+    cell = [b(face - 3, -38, pz + 12), (122.0, 0.0, pz + 9), (122.0, 0.0, mz + 25), (113.9, 0.0, mz + 25)]
+    servo = [b(face - 3, -30, pz + 12), (119.0, 0.0, pz + 9), (119.0, 0.0, mz + 37), (110.5, 0.0, mz + 37)]
+    servo += [(*pol(110.5, a), mz + 37) for a in (10, 20, 30, 40, 50, 60, 70, 80)]  # round the wall, clear of the tray
+    servo += [(9.0, 100.0, mz + 37), (8.6, 86.0, mz + 37)]  # its last run is the slack lead to the tray's servo
+    # inside the electronics bay
+    port = [b(b_in + 26, PORT_Y, port_z), b(b_in + 18, 51, port_z - 7), b(b_in + 18, 51, pz + 88), b(b_in + 7.6, 18, pz + 70)]
+    battery = [
+        b(b_in + 14, -40.2, pz + 110),
+        b(b_in + 12, -47, pz + 100),
+        b(b_in + 10, -47, pz + 88),
+        b(b_in + 7.6, -20, pz + 70),
+    ]
+    to_fuse = [b(b_in + 7.6, 22, pz + 80), b(b_in + 8.5, 47, pz + 90), b(b_in + 8.5, 47, pz + 98.6)]
+    to_switch = [
+        b(b_in + 8.5, 47, pz + 135.4),
+        b(b_in + 17, 47, pz + 137),
+        b(b_in + 19.4, 43, switch_z + 8),
+        b(b_in + 19.4, 44, switch_z + 1.5),
+    ]
+    to_board = [
+        b(b_in + 19.4, 47.5, switch_z - 1.5),
+        b(b_in + 19.4, 49, switch_z - 9),
+        b(b_in + 24, 50.5, pz + 92),
+        b(face - 4, 46, pz + 84),
+    ]
+    # board -> Hall switch: along a side groove of the channel to the switch's pocket in the top plate
+    hall = [
+        b(face - 2.5, 14, pz + 12),
+        b(face - 8, 12, pz + 7),
+        b(b_in + 6, HALL_AT[1], pz + 6),
+        b(b_in - 3, HALL_AT[1], ch),
+        b(HALL_AT[0], HALL_AT[1], ch),
+        b(HALL_AT[0], HALL_AT[1], pz + 4.2),
+    ]
+    return {
+        "cable_wheel_motor": (motor, 3.0),
+        "cable_disc_motor": (disc, 3.0),
+        "cable_load_cell": (cell, 2.5),
+        "cable_servo": (servo, 2.5),
+        "cable_port_to_protection": (port, 2.5),
+        "cable_battery_to_protection": (battery, 2.5),
+        "cable_protection_to_fuse": (to_fuse, 2.5),
+        "cable_fuse_to_switch": (to_switch, 2.5),
+        "cable_switch_to_board": (to_board, 2.5),
+        "cable_hall": (hall, 2.0),
+    }
+
+
+def cable_parts():
+    return [cable(points, d, label) for label, (points, d) in cable_routes().items()]
+
+
+def part(shape, label, group):
+    shape.label, shape.color = label, GROUPS[group]
+    shape.group = group
+    return shape
+
+
+def pitch_r(teeth):
+    return GEAR_M * teeth / 2
+
+
+def gear_points(z):
+    """2D outline of an involute spur gear, CCW, a tooth centred on +X."""
+    r = pitch_r(z)
+    rb = r * math.cos(math.radians(PRESSURE_DEG))
+    ra, rf = r + GEAR_M, r - 1.25 * GEAR_M
+    half = (math.pi * GEAR_M / 2 - BACKLASH) / (2 * r)  # half tooth angle at the pitch circle
+    phi0 = half + math.tan(math.radians(PRESSURE_DEG)) - math.radians(PRESSURE_DEG)  # flank angle at the base circle
+    t_max = math.sqrt((ra / rb) ** 2 - 1)
+    t_min = math.sqrt((rf / rb) ** 2 - 1) if rf > rb else 0.0  # big gears: the root is outside the base circle
+    flank = [(rf, phi0)] if rf < rb else []  # (radius, angle from the tooth's centre)
+    for i in range(7):
+        t = t_min + (t_max - t_min) * i / 6
+        flank.append((rb * math.sqrt(1 + t * t), phi0 - (t - math.atan(t))))
+    pts = []
+    for k in range(z):
+        c = 2 * math.pi * k / z
+        pts += [(rho * math.cos(c - a), rho * math.sin(c - a)) for rho, a in flank]
+        pts += [(rho * math.cos(c + a), rho * math.sin(c + a)) for rho, a in reversed(flank)]
+        a0, a1 = c + flank[0][1], c + 2 * math.pi / z - flank[0][1]
+        pts += [(rf * math.cos(a0 + (a1 - a0) * j / 3), rf * math.sin(a0 + (a1 - a0) * j / 3)) for j in (1, 2)]
+    return pts
+
+
+def gear(teeth, bore_r, z0, face=GEAR_FACE):
+    with bd.BuildSketch() as sk:
+        with bd.BuildLine():
+            bd.Polyline(*gear_points(teeth), close=True)
+        bd.make_face()
+    return bd.extrude(sk.sketch, face).translate((0, 0, z0)) - cyl(bore_r, face, z0)
+
+
+class Kit:
+    """Every screw and pin, with the hole each one needs. The holes are cut from all other parts at the end."""
+
+    def __init__(self):
+        self.items, self.cutters = [], []
+
+    def _add(self, solid, cutter, label, weighed):
+        solid = part(solid, label, "Screws and pins")
+        solid.weighed = weighed
+        self.items.append(solid)
+        self.cutters.append(cutter)
+
+    def screw(self, size, length, at, label, aim="down", weighed=False):
+        """Socket cap screw. at = the seat under its head; aim = "down", "up", or the plan angle its shank points along."""
+        head_r, head_h = SCREW[size]
+        solid = cyl(head_r, head_h) + cyl(size / 2, length, -length)
+        cutter = cyl(size / 2 + 0.1, length + 0.3, -length - 0.3)
+        if aim == "up":
+            solid, cutter = (s.rotate(bd.Axis.X, 180) for s in (solid, cutter))
+        elif aim != "down":
+            solid, cutter = (s.rotate(bd.Axis.Y, -90).rotate(bd.Axis.Z, aim) for s in (solid, cutter))
+        self._add(solid.translate(at), cutter.translate(at), label, weighed)
+
+    def pin(self, z, length, label):
+        make = lambda r, n: bd.Cylinder(r, n, rotation=(0, 90, 0)).translate((0, PIN_Y, z))  # noqa: E731
+        self._add(make(PIN_D / 2, length), make(PIN_D / 2 + 0.08, length + 0.4), label, False)
+
+    def cut(self, parts):
+        out = []
+        for p in parts:
+            box_p, shape = p.bounding_box(), p
+            for c in self.cutters:
+                b = c.bounding_box()
+                if all(
+                    lo <= hi
+                    for lo, hi in (
+                        (b.min.X, box_p.max.X),
+                        (box_p.min.X, b.max.X),
+                        (b.min.Y, box_p.max.Y),
+                        (box_p.min.Y, b.max.Y),
+                        (b.min.Z, box_p.max.Z),
+                        (box_p.min.Z, b.max.Z),
+                    )
+                ):
+                    shape = shape - c
+            out.append(shape if shape is p else part(shape, p.label, p.group))
+        return out
+
+
+def linkage(pin_deg):
+    """Plan positions of the shutter pin and the horn tip when the pin is at pin_deg."""
+    s, mid = SERVO_AT, pol(1, PIN_MID)
+    p = pol(PIN_R, pin_deg)
+    d = math.hypot(p[0] - s[0], p[1] - s[1])
+    a = (d * d + HORN**2 - LINK**2) / (2 * d)
+    q = HORN**2 - a * a
+    assert q > 0, f"shutter linkage cannot reach {pin_deg:.1f} deg"
+    ux, uy = (p[0] - s[0]) / d, (p[1] - s[1]) / d
+    both = [(s[0] + a * ux - k * math.sqrt(q) * uy, s[1] + a * uy + k * math.sqrt(q) * ux) for k in (1, -1)]
+    t_mid = (s[0] - HORN * mid[0], s[1] - HORN * mid[1])
+    side = lambda t: (t[0] - s[0]) * (p[1] - s[1]) - (t[1] - s[1]) * (p[0] - s[0])  # noqa: E731  same branch as mid stroke
+    ref = (t_mid[0] - s[0]) * (pol(PIN_R, PIN_MID)[1] - s[1]) - (t_mid[1] - s[1]) * (pol(PIN_R, PIN_MID)[0] - s[0])
+    t = next(c for c in both if side(c) * ref > 0)
+    return p, t
+
+
+def base_cable_hole():
+    return box(20, CABLE_W, 12, -12, 0, 10)  # through the rod's wall and the boss, toward the driver
+
+
+# ---- the modules -------------------------------------------------------------------------------------------------
+def rod_parts(kit):
+    joint, met_top = MET_Z + MET_H / 2, MET_Z + MET_H  # the two lengths meet inside the metering hub
+    lower = tube(ROD_BORE / 2, ROD_OD / 2, joint - 8, 8) - base_cable_hole()
+    upper = tube(ROD_BORE / 2, ROD_OD / 2, ROD_TOP - joint, joint)
+    upper -= turned(box(40, CABLE_W, 9, 0, 0, met_top - 9), BAY_DEG)  # cross hole into the top plate's channel
+    eye = bd.Torus(13, 4.5, rotation=(90, 0, 0)).translate((0, 0, ROD_TOP + 22.5)) + cyl(ROD_OD / 2, 6, ROD_TOP)
+    for name, z in (("base", 35), ("hub_lower", MET_Z + 22), ("hub_upper", MET_Z + 64)):
+        kit.pin(z, 35.0, f"pin_{name}")
+    return [part(lower, "rod_lower", "Rod"), part(upper, "rod_upper", "Rod"), part(eye, "hanging_eye", "Rod")]
+
+
+def base_parts(kit):
+    brg_z = 66.0  # lower bearing sits on the boss
+    cd = pitch_r(DISC_GEAR_T) + pitch_r(DISC_PINION_T) + CENTRE_EXTRA
+    body = cyl(BASE_R, 3) + tube(BASE_R - 3, BASE_R, BASE_H - 6, 3)
+    body += tube(ROD_OD / 2 + 0.1, HUB_R, brg_z - 9, 3) + tube(
+        ROD_OD / 2 + 0.1, 14.5, 6, brg_z - 6
+    )  # boss, neck for the inner race
+    body -= base_cable_hole()
+    body += at_angles(lambda: cyl(4.5, BASE_H - 6, 3, 78), (45, 135, 225, 315))  # posts for the cover's screws
+    body += cyl(4, 60, 3, 72, 16) + cyl(4, 60, 3, 72, -16)  # posts for the motor plate
+    body += box(5, 44, 44, -69.5, 0, 3)  # rib the driver board screws to
+    cover = tube(SLEEVE_OUT + 2, BASE_R, 3, BASE_H - 3) + tube(SLEEVE_OUT + 2, SLEEVE_OUT + 4, 3, BASE_H)  # lip under the cone
+    for a in (45, 135, 225, 315):
+        kit.screw(3, 10, (*pol(78, a), BASE_H), f"screw_cover_{a}")
+    motor = cyl(17.5, 33, 4, cd) + cyl(18.5, 26, 37, cd) + cyl(3, 17, 63, cd)  # JGB37-520 stand-in, shaft up
+    plate = box(47, 44, 3, 53.5, 0, 63) - cyl(4, 3, 63, cd)
+    for y in (16, -16):
+        kit.screw(3, 8, (72, y, 66), f"screw_plate_{'a' if y > 0 else 'b'}")
+        kit.screw(3, 6, (cd, y * 15.5 / 16, 66), f"screw_motor_{'a' if y > 0 else 'b'}")
+    pinion = turned(gear(DISC_PINION_T, 3.1, GEAR_Z), 180 / DISC_PINION_T).translate((cd, 0, 0))  # a space faces the gear's tooth
+    driver = box(4, 50, 40, -65, 0, 8)
+    for y in (18, -18):
+        kit.screw(3, 8, (-63, y, 40), f"screw_driver_{'a' if y > 0 else 'b'}", aim=180)
+    return [
+        part(body, "base_body", "Base"),
+        part(cover, "base_cover", "Base"),
+        part(plate, "motor_plate", "Base"),
+        part(motor, "disc_motor", "Bought parts"),
+        part(pinion, "disc_pinion", "Base"),
+        part(driver, "disc_driver", "Bought parts"),
+    ], brg_z
+
+
+def spreader_parts(brg_z):
+    top = DISC_Z + DISC_FLOOR
+    cone_h = (CONE_R - SLEEVE_OUT) * math.tan(math.radians(CONE_DEG))
+    sleeve_top = top + cone_h + 1.5
+    upper_brg = sleeve_top - BRG_W - 1.0
+    disc = tube(CONE_R - 4, DISC_R, DISC_FLOOR, DISC_Z)
+    shell = (
+        cone(CONE_R, SLEEVE_OUT, cone_h, top)
+        - cone(CONE_R - 3.7, SLEEVE_OUT - 3.7, cone_h, top - 0.01)
+        - cyl(SLEEVE_OUT, 80, top)
+    )
+    sleeve = tube(SLEEVE_IN, SLEEVE_OUT, sleeve_top - 62, 62)
+    sleeve -= cyl(BRG_OD / 2 + 0.03, brg_z + BRG_W - 62, 62)  # lower bearing pocket, open from below
+    sleeve -= cyl(BRG_OD / 2 + 0.03, sleeve_top - upper_brg, upper_brg)  # upper bearing pocket, open from above
+    body = disc + shell + sleeve
+    for k in range(4):  # ribs tie the sleeve to the disc under the cone
+        body += turned(box(CONE_R - 4 - SLEEVE_OUT + 2, 3, 10, (CONE_R - 4 + SLEEVE_OUT) / 2, 0, DISC_Z), 45 + 90 * k)
+    body += at_angles(lambda: vane(top), [20 + 360 / VANES * k for k in range(VANES)])
+    disc_gear = gear(DISC_GEAR_T, SLEEVE_OUT, GEAR_Z)
+    bearings = [
+        part(tube(BRG_ID / 2, BRG_OD / 2, BRG_W, z), name, "Bought parts")
+        for name, z in (("bearing_lower", brg_z), ("bearing_upper", upper_brg))
+    ]
+    spacer = tube(ROD_OD / 2 + 0.15, 15, upper_brg - (brg_z + BRG_W), brg_z + BRG_W)
+    collar = tube(ROD_OD / 2 + 0.15, 15, MET_Z - (upper_brg + BRG_W), upper_brg + BRG_W)
+    return [
+        part(body, "spreader", "Spreader"),
+        part(disc_gear, "disc_gear", "Spreader"),
+        *bearings,
+        part(spacer, "rod_spacer", "Rod"),
+        part(collar, "rod_collar", "Rod"),
+    ], top
+
+
+def bay(kit, name, radial, across, inner_r, deg, z0, inside_h, lid_at):
+    """A sealed bay on the top plate: a tub with a 4 mm floor, a gasket and a screwed lid. Returns tub, cut, lid, gasket."""
+    centre, rim = inner_r + radial / 2, z0 + 4 + inside_h
+    tub = box(radial, across, 4 + inside_h, centre, 0, z0)
+    hollow = box(radial - 5, across - 5, inside_h + 1, centre, 0, z0 + 4)
+    lid = box(radial + 1.5, across + 3, 3, centre + 0.75, 0, rim + 1) + (  # no overhang on the hopper's side
+        box(radial - 6, across - 6, 3, centre, 0, rim - 2) - box(radial - 10, across - 10, 3, centre, 0, rim - 2)
+    )
+    gasket = box(radial, across, 1, centre, 0, rim) - box(radial - 5, across - 5, 1, centre, 0, rim)
+    for k, (dx, dy) in enumerate(lid_at):
+        tub += box(8, 8, 12, centre + dx, dy, rim - 12)  # a boss outside the wall for each lid screw
+        lid += box(8, 8, 3, centre + dx, dy, rim + 1)
+        gasket += box(8, 8, 1, centre + dx, dy, rim)
+        x, y = centre + dx, dy
+        r, a = math.hypot(x, y), math.degrees(math.atan2(y, x)) + deg
+        kit.screw(3, 12, (*pol(r, a), rim + 4), f"screw_{name}_lid_{k}")
+    return turned(tub, deg), turned(hollow, deg), turned(lid, deg), turned(gasket, deg)
+
+
+def metering_parts(kit):
+    z, top_z = MET_Z, MET_Z + MET_H
+    plate_z = top_z - PLATE_T
+    cd = pitch_r(RIM_T) + pitch_r(PINION_T) + CENTRE_EXTRA
+    bay_r = pitch_r(PINION_T) + 4
+    inside = cyl(MET_R - 3, MET_H, z)
+    place = lambda shape, deg: turned(shape, deg)  # noqa: E731
+
+    # --- housing: floor with four holes and spouts, wall, hub, pinion bay, cable chase, screw ears
+    body = tube(HUB_R, MET_R, 5, z) + tube(MET_R - 3, MET_R, plate_z - z, z) + tube(ROD_OD / 2 + 0.1, HUB_R, MET_H, z)
+    hole_r = FLOOR_HOLE_D / 2
+    body -= at_ports(lambda: cyl(hole_r, 5, z), OUTLETS)
+    body += at_ports(lambda: tube(hole_r, hole_r + 2.5, 8, z - 8), OUTLETS)  # spouts
+    collar_h = 10 - GAPS["shutter to the collars under it"] - 5  # up from the floor to just under the shutter
+    # collars: feed that bounces stays in the hole. They thin to 0.6 mm at the top, so no crumb rests under the shutter
+    body += at_ports(lambda: cone(hole_r + 2, hole_r + 0.6, collar_h, z + 5) - cyl(hole_r, collar_h, z + 5), OUTLETS)
+    body += tube(MET_R - 6, MET_R - 3, 4, z + 48)  # ledge for the wheel's floor
+    body += box(15, CELL[1], 13, 104.5, 0, z + 5)  # boss under the cell's fixed end
+    pinion_room = place(cyl(bay_r, plate_z - (z + 52), z + 52, -cd), MOTOR_DEG - 180)
+    body -= pinion_room  # the wall opens into the pinion bay
+    body += (
+        (place(cyl(bay_r + 3, plate_z - (z + 49), z + 49, -cd), MOTOR_DEG - 180) - pinion_room)
+        - inside
+        - tube(MET_R - 3, MET_R, MET_H, z)
+    )
+    body += box(11, 12, 65, 120.5, 0, z + 12) - box(8, CABLE_W, 62, 120.5, 0, z + 15) - inside  # chase: load cell and servo
+    body -= box(9, CABLE_W, 21, 116.5, 0, z + 19)  # ... and its opening at the cell's fixed end
+    body += at_angles(lambda: cyl(5, 12, plate_z - 12, MET_R + 5), E_BODY) - inside
+    body -= turned(box(60, CABLE_W, 5, 0, 0, top_z - 5), BAY_DEG)  # the cable channel crosses the hub
+    body -= at_angles(lambda: box(2.6, 6.4, plate_z - (z + 52), MET_R - 2.1, 0, z + 52), TABS)
+
+    wheel_floor = tube(HUB_R + 0.3, MET_R - 3.3, 4, z + 52) - at_angles(lambda: slot(4, z + 52), OUTLETS)
+    wheel_floor += at_angles(lambda: slot(2, z + 50, grow=2.5, deg=6) - slot(2, z + 50), OUTLETS)  # drip collars into the funnels
+    wheel_floor += at_angles(lambda: box(2, 6, 4, MET_R - 2.5, 0, z + 52), TABS)
+
+    ride = GAPS["wheel to its floor"]
+    wz = z + 56 + ride
+    gear_z = wz + (WHEEL_H - GEAR_FACE) / 2
+    wheel = tube(HUB_R + 0.4, WHEEL_R, WHEEL_H, wz) + turned(gear(RIM_T, WHEEL_R - 1, gear_z), MOTOR_DEG - 180)
+    wheel -= at_angles(lambda: slot(WHEEL_H, wz), range(0, 360, 45))
+    # position sensing: eight magnets in the wheel's top face, and a Hall switch in the top plate over one of them
+    mag_r, mag_z = math.hypot(*HALL_AT), wz + WHEEL_H - MAGNET[1]
+    mag_at = [HALL_DEG + 45 * k for k in range(8)]
+    wheel -= at_angles(lambda: cyl(MAGNET[0] / 2 + 0.05, MAGNET[1], mag_z, mag_r), mag_at)
+    # the wheel rides on two thrust rings, one at the bore and one outside the pockets: they set the gap under its
+    # lands and keep crumbs from the bore and from the gear
+    lands = wheel & tube(HUB_R + RING_IN + 0.2, SLOT_R1 + 0.6, WHEEL_H, wz)
+    wheel += tube(HUB_R + 0.4, HUB_R + RING_IN, ride, wz - ride) + tube(SLOT_R1 + 0.8, WHEEL_R, ride, wz - ride)
+    magnets = [
+        part(turned(cyl(MAGNET[0] / 2, MAGNET[1], mag_z, mag_r), a), f"magnet_{k}", "Bought parts") for k, a in enumerate(mag_at)
+    ]
+    pinion = place(gear(PINION_T, 4.1, gear_z).translate((-cd, 0, 0)), MOTOR_DEG - 180)  # its tooth meets a space of the rim
+
+    # --- top plate with both bays, the cable channel and the screw ears
+    top = tube(HUB_R + 0.3, MET_R, PLATE_T, plate_z) - at_angles(lambda: slot(PLATE_T, plate_z), INLETS)
+    rim_h = (plate_z - (wz + WHEEL_H)) - GAPS[
+        "wheel to the top plate"
+    ]  # a rim round each inlet slot, down to just over the wheel
+    rim_deg = 2 * math.degrees(RIM_W / ((SLOT_R0 + SLOT_R1) / 2))
+    top += at_angles(lambda: slot(rim_h, plate_z - rim_h, grow=RIM_W, deg=rim_deg) - slot(rim_h, plate_z - rim_h), INLETS)
+    top += at_angles(lambda: cyl(5, PLATE_T, plate_z, MET_R + 5), E_BODY)
+    m_tub, m_cut, m_lid, m_gasket = bay(
+        kit, "motor", 50, 50, cd - 25, MOTOR_DEG, plate_z, 84, [(15, 29), (-15, 29), (15, -29), (-15, -29)]
+    )
+    b_in = HOP_R + 0.6
+    b_tub, b_cut, b_lid, b_gasket = bay(
+        kit, "board", BAY_DEPTH, 112, b_in, BAY_DEG, plate_z, BAY_INSIDE_H, [(8, 60), (-8, 60), (8, -60), (-8, -60)]
+    )
+    top = top + m_tub + b_tub - m_cut - b_cut
+    face = b_in + BAY_DEPTH - 8.5  # the board's component side, facing the hopper
+    for y in (44, -44):  # four bosses the controller board screws to
+        for dz in (15, 75):
+            top += turned(box(4, 8, 8, b_in + BAY_DEPTH - 4.5, y, plate_z + dz), BAY_DEG)
+            r, a = math.hypot(face, y), math.degrees(math.atan2(y, face)) + BAY_DEG
+            kit.screw(3, 6, (*pol(r, a), plate_z + dz + 4), f"screw_board_{'a' if y > 0 else 'b'}{dz}", aim=BAY_DEG)
+    top -= turned(box(200, CABLE_W, 5, 0, 0, top_z - 5), BAY_DEG)  # cable channel: rod to both bays, closed by the hopper's floor
+    hx, hy = HALL_AT
+    top -= turned(
+        box(100 - (hx - 4), 3.4, 5, (100 + hx - 4) / 2, hy, top_z - 5), BAY_DEG
+    )  # side groove for the Hall switch's lead
+    top -= turned(box(4.6, 3.4, 3, hx, hy, plate_z), BAY_DEG)  # ... and the pocket the switch lies in, open to the wheel
+    hall = turned(box(4.1, 3.0, 1.5, hx, hy, plate_z) + box(2.6, 0.6, 1.5, hx, hy, plate_z + 1.5), BAY_DEG)  # A3144, face down
+    top -= place(cyl(5, 4, plate_z, -cd), MOTOR_DEG - 180)  # the motor's shaft
+    top -= cyl(4.2, 4, plate_z, 120.5)  # down into the chase
+    for a in E_BODY:
+        kit.screw(3, 16, (*pol(MET_R + 5, a), top_z), f"screw_top_{a}")
+    motor = (
+        cyl(18, 31, plate_z + 4, -cd) + box(42.3, 42.3, 48, -cd, 0, plate_z + 35) + cyl(4, 24, plate_z - 20, -cd)
+    )  # geared NEMA 17
+    for k, (dx, dy) in enumerate(((9.9, 9.9), (-9.9, 9.9), (9.9, -9.9), (-9.9, -9.9))):
+        r, a = math.hypot(-cd + dx, dy), math.degrees(math.atan2(dy, -cd + dx)) + MOTOR_DEG - 180
+        kit.screw(3, 8, (*pol(r, a), plate_z), f"screw_wheel_motor_{k}", aim="up")
+    # --- inside the electronics bay: board with its modules, battery on a shelf, protection board, fuse
+    in_bay = lambda shape: turned(shape, BAY_DEG)  # noqa: E731  shapes are drawn with the bay along +X
+    board = in_bay(box(2, 100, 80, face + 1, 0, plate_z + 9))
+    esp32 = in_bay(box(20, 28, 51, face - 10, 0, plate_z + 30))  # ESP32 DevKit on its sockets: the tallest module
+    regulator = in_bay(box(8, 17, 12, face - 4, 26, plate_z + 60))  # MP1584EN buck, 5 V, on the board (U4)
+    shelf_z = plate_z + 94  # above the board: a shelf for the battery, with gaps at both ends for its leads
+    top += in_bay(box(BAY_DEPTH - 5, 84, 3, b_in + BAY_DEPTH / 2, 0, shelf_z))
+    battery = in_bay(box(*BATTERY, b_in + 2.5 + BATTERY[0] / 2 + 1, 0, shelf_z + 3))
+    bms = in_bay(box(3.5, 50, 16, b_in + 2.5 + 1.75, 0, plate_z + 62))  # 2S protection board, on the wall by the hopper
+    fuse = in_bay(box(12, 10, 34, b_in + 2.5 + 6, 47, shelf_z + 6))  # inline blade-fuse holder, beside the battery
+    # --- charging port and power switch: in the outer wall near the top, facing sideways, under a hood (a sloping roof
+    #     and two cheeks). Sideways, water cannot pool in the port and a drop coming up from below has no straight way in.
+    wall_out, rim = b_in + BAY_DEPTH, plate_z + 4 + BAY_INSIDE_H
+    out, y0, y1 = HOOD
+    port_z, switch_z, low = rim - PORT_DROP, rim - SWITCH_DROP, rim - SWITCH_DROP - 20
+    roof = xz_prism([(wall_out, rim - 2), (wall_out + out, rim - 9), (wall_out + out, rim - 11.5), (wall_out, rim - 4.5)], y0, y1)
+    cheek = [(wall_out, low), (wall_out + out, low), (wall_out + out, rim - 9), (wall_out, rim - 2)]
+    top += in_bay(roof + xz_prism(cheek, y0, y0 + 2.5) + xz_prism(cheek, y1 - 2.5, y1))
+    top -= in_bay(xcyl(5.65, 2.5, wall_out - 2.5, PORT_Y, port_z) + xcyl(6.15, 2.5, wall_out - 2.5, PORT_Y, switch_z))
+    jack = in_bay(xcyl(5.5, 18.5, wall_out - 12.5, PORT_Y, port_z) + xcyl(7.5, 2, wall_out, PORT_Y, port_z))  # DC barrel jack
+    cap = xcyl(6.5, 7, wall_out + 2.2, PORT_Y, port_z) - xcyl(5.6, 4.1, wall_out + 2.2, PORT_Y, port_z)  # rubber cap ...
+    cap += box(9.2, 2.5, 1, wall_out + 4.6, PORT_Y, port_z - 8.9) + box(
+        1.2, 2.5, 2, wall_out + 8.6, PORT_Y, port_z - 7.9
+    )  # and tether
+    cap = in_bay(cap)
+    switch = in_bay(  # sealed panel-mount switch: body, nut, button
+        xcyl(6, 19, wall_out - 19, PORT_Y, switch_z)
+        + xcyl(8, 2, wall_out, PORT_Y, switch_z)
+        + xcyl(4, 5, wall_out + 2, PORT_Y, switch_z)
+    )
+    # --- weighed group: tray of four funnels with its lug, hangers and servo posts; shutter; servo, horn and link.
+    #     It may touch only the load cell.
+    fz, wall = z + 14, 2.0
+    deck_z = fz + TRAY_H - 2
+    deck = tube(HUB_R + 2, 108, 2, deck_z) - at_ports(lambda: cyl(FUNNEL_TOP_D / 2, 2, deck_z), OUTLETS)
+    servo_y = SERVO_AT[1] + 5.7  # the body's centre; the shaft sits 5.7 off it
+    deck -= box(13.4, 24, 2, 0, servo_y, deck_z)
+    funnels = at_ports(lambda: cone(PORT_D / 2 + wall, FUNNEL_TOP_D / 2 + wall, TRAY_H, fz), OUTLETS) - at_ports(
+        lambda: cone(PORT_D / 2, FUNNEL_TOP_D / 2, TRAY_H, fz), OUTLETS
+    )
+    lip = 1.0 - GAPS["funnel mouths to the shutter"]  # each funnel's mouth reaches down to just over the shutter
+    funnels += at_ports(lambda: tube(PORT_D / 2, PORT_D / 2 + wall, lip, fz - lip), OUTLETS)
+    tray = deck + funnels + tube(106, 108, 4, deck_z + 2) + tube(HUB_R + 2, HUB_R + 4, 6, deck_z)
+    cell_z = z + 18
+    tray += box(15, CELL[1], deck_z - (cell_z + CELL[2]), 39.5, 0, cell_z + CELL[2])  # lug down to the cell's free end
+    tray += at_angles(lambda: box(2.5, 8, deck_z - (z + 8), 93.85, 0, z + 8) + box(8.1, 8, 2, 91.05, 0, z + 8), STRAPS)  # hangers
+    tray += box(6, 5, deck_z - (z + 28.5), 0, servo_y - 16.4, z + 28.5) + box(
+        6, 5, deck_z - (z + 28.5), 0, servo_y + 16.4, z + 28.5
+    )
+    p, t = linkage(PIN_CLOSED)
+    shutter = tube(30, 92, 3, z + 10) - at_ports(lambda: cyl(PORT_D / 2 + 1, 3, z + 10), INLETS)  # drawn closed
+    shutter += cyl(2, 3.5, z + 13, *p)  # the pin the link pulls
+    link = bar(p, t, 6, 1.5, z + 14) - cyl(2.2, 1.5, z + 14, *p) - cyl(1.7, 1.5, z + 14, *t)
+    horn = bar(SERVO_AT, t, 6, 1.5, z + 15.7) + cyl(1.5, 1.7, z + 14, *t)
+    servo = (
+        cyl(3, 4.8, z + 17.2, *SERVO_AT) + box(12.2, 22.8, 22.7, 0, servo_y, z + 22) + box(12.2, 32.2, 2.5, 0, servo_y, z + 26)
+    )
+    for k, dy in enumerate((-13.9, 13.9)):
+        kit.screw(2, 8, (0, servo_y + dy, z + 26), f"screw_servo_{k}", aim="up", weighed=True)
+    cell = box(*CELL, 72, 0, cell_z)
+    for k, x in enumerate((101, 108)):
+        kit.screw(4, 25, (x, 0, cell_z + CELL[2]), f"screw_cell_fixed_{k}")
+    for k, x in enumerate((35.5, 43.5)):
+        kit.screw(4, 20, (x, 0, cell_z), f"screw_cell_tray_{k}", aim="up", weighed=True)
+
+    fixed = [
+        part(body, "metering_body", "Metering"),
+        part(wheel_floor, "wheel_floor", "Metering"),
+        part(wheel, "feed_wheel", "Metering"),
+        part(pinion, "wheel_pinion", "Metering"),
+        part(top, "metering_top", "Metering"),
+        part(m_lid, "motor_bay_lid", "Metering"),
+        part(b_lid, "board_bay_lid", "Metering"),
+        part(m_gasket, "motor_bay_gasket", "Seals"),
+        part(b_gasket, "board_bay_gasket", "Seals"),
+        part(place(motor, MOTOR_DEG - 180), "wheel_motor", "Bought parts"),
+        part(board, "controller_board", "Bought parts"),
+        part(battery, "battery_pack", "Bought parts"),
+        part(esp32, "esp32_module", "Bought parts"),
+        part(regulator, "regulator", "Bought parts"),
+        part(bms, "protection_board", "Bought parts"),
+        part(fuse, "fuse_holder", "Bought parts"),
+        part(jack, "charge_port", "Bought parts"),
+        part(switch, "power_switch", "Bought parts"),
+        part(cap, "port_cap", "Seals"),
+        part(cell, "load_cell", "Bought parts"),
+        part(hall, "hall_switch", "Bought parts"),
+        *magnets,
+    ]
+    weighed = [
+        part(tray, "weigh_tray", "Metering"),
+        part(shutter, "shutter", "Metering"),
+        part(link, "shutter_link", "Metering"),
+        part(horn, "servo_horn", "Bought parts"),
+        part(servo, "shutter_servo", "Bought parts"),
+    ]
+    return fixed, weighed, dict(funnel_z=fz, wheel_z=wz, deck_z=deck_z, funnels=funnels, lands=lands)
+
+
+def hopper_parts(kit):
+    z, inner = HOP_Z, HOP_R - 2.4
+    shell = tube(inner, HOP_R, HOP_H, z) + tube(ROD_OD / 2 + 1, 16, HOP_H, z) + tube(16, inner, 3, z)
+    # a roof between each pair of slots: two flat faces that fall RIDGE_SLOPE deg to the slots, so no feed rests there
+    half, reach = math.radians(45 - SLOT_DEG / 2 - 2.5), 100.0
+    top_h = reach * math.sin(half) * math.tan(math.radians(RIDGE_SLOPE))
+    roof = tetra(
+        [(0, 0, 0), (reach, -reach * math.tan(half), 0), (reach, reach * math.tan(half), 0), (reach, 0, top_h)]
+    ).translate((0, 0, z + 3))
+    roof = (roof & cyl(inner, top_h + 1, z)) - cyl(16, top_h + 1, z)
+    ridges = at_angles(lambda: roof, OUTLETS)
+    skirt = cone(SLOT_R0, 16, 35, z + 3) - cyl(16, 40, z)  # sheds feed off the centre tube
+    shell += ridges + skirt
+    shell -= at_angles(lambda: slot(3, z), INLETS)
+    shell += at_angles(lambda: cyl(5.5, 5, z, HOP_R + 6), E_HOPPER) - cyl(inner, 5, z)  # screw ears
+    for a in E_HOPPER:
+        kit.screw(3, 10, (*pol(HOP_R + 6, a), z + 5), f"screw_hopper_{a}")
+    lid_z = z + HOP_H
+    lid = tube(ROD_OD / 2 + 1.5, HOP_R + 1.5, 3, lid_z) - cyl(38, 3, lid_z, 0, -55)
+    cap = cyl(41, 2, lid_z + 3, 0, -55) + (cyl(37.6, 3, lid_z, 0, -55) - cyl(35.6, 3, lid_z, 0, -55))
+    level = HOP_H - 12  # the refill mark
+    feed = tube(16, inner, level - 3, z + 3) - ridges - skirt
+    feed += at_angles(
+        lambda: slot(PLATE_T + 2.6, z - PLATE_T + 0.4, grow=-0.2, deg=-0.6), INLETS
+    )  # the feed standing in the slots
+    return [part(shell, "hopper", "Hopper"), part(lid, "hopper_lid", "Hopper"), part(cap, "fill_cap", "Hopper")], part(
+        feed, "hopper_feed", "Feed"
+    )
+
+
+def build(plant=None):
+    """plant: None, or a fault to prove a check fails:
+    "clash" (disc motor moved in) or "touch" (a fin on the tray, 0.4 mm off the wall)."""
+    kit = Kit()
+    rod = rod_parts(kit)
+    base, brg_z = base_parts(kit)
+    spreader, disc_top = spreader_parts(brg_z)
+    fixed, weighed, m = metering_parts(kit)
+    hopper, hopper_feed = hopper_parts(kit)
+    wz = m["wheel_z"]
+    pocket_feed = at_angles(lambda: slot(WHEEL_H - 0.4, wz + 0.2, grow=-0.2, deg=-0.6), INLETS)
+    tray_feed = at_ports(
+        lambda: cone(PORT_D / 2 - 0.1, PORT_D / 2 + (FUNNEL_TOP_D - PORT_D) / 2 * 0.6 - 0.1, TRAY_H * 0.6, m["funnel_z"]), OUTLETS
+    )
+    feed = [hopper_feed, part(pocket_feed, "feed_in_pockets", "Feed"), part(tray_feed, "feed_in_tray", "Feed")]
+
+    # ---- checks on the numbers ----
+    assert PORT_D >= 6 * PELLET_MAX, "round ports under 6 pellet widths"
+    assert slot_inscribed_d() >= 3 * PELLET_MAX, "slots under 3 pellet widths"
+    wide = {name: GAPS[name] for name in RESTING if GAPS[name] > 0.7 * PELLET_MIN}
+    assert not wide, f"gaps the smallest pellet could enter or wedge in: {wide}"
+    assert FLOOR_HOLE_D >= PORT_D + 2 + 4, "falling feed could meet the edge of a floor hole"  # 2 mm wider all round
+    assert 2 * SLOT_DEG + 2 * SEAL_DEG <= 45, "a pocket would be open to an inlet and an outlet at once"
+    shut_deg = 2 * math.degrees(math.asin((PORT_D / 2 + 1) / PORT_R))  # the shutter's holes, and the funnel mouths, in degrees
+    assert 90 - shut_deg >= shut_deg + 2 * SEAL_DEG, "the shutter cannot close the funnels"
+    pocket_g = slot(WHEEL_H, 0).volume / 1000 * BULK_DENSITY * FILL  # measured from the slot solid
+    step_g = 4 * pocket_g  # one 45 deg index empties four pockets
+    funnel_cm3 = math.pi * TRAY_H / 3 * ((PORT_D / 2) ** 2 + PORT_D / 2 * FUNNEL_TOP_D / 2 + (FUNNEL_TOP_D / 2) ** 2) / 1000
+    assert 4 * funnel_cm3 * BULK_DENSITY >= PORTION_G + step_g, "the tray cannot hold one round plus one index"
+    hopper_l = hopper_feed.volume / 1e6
+    swing, worst = sweep_linkage()
+    assert swing <= 120, f"the servo would have to turn {swing:.0f} deg"
+    assert worst >= 30, f"the shutter linkage nearly locks: {worst:.0f} deg between link and crank"
+
+    if plant == "clash":
+        base = [part(b.translate((-12, 0, 0)), b.label, b.group) if b.label == "disc_motor" else b for b in base]
+    if plant == "touch":
+        fin = tube(107, MET_R - 3.4, 2, m["deck_z"] + 2)
+        weighed = [part(w + fin, w.label, w.group) if w.label == "weigh_tray" else w for w in weighed]
+
+    w_labels = {w.label for w in weighed} | {s.label for s in kit.items if s.weighed}
+    solids = kit.cut(rod + base + spreader + fixed + weighed + hopper) + kit.items + cable_parts()
+    clashes = []
+    for i, a in enumerate(solids):
+        for b in solids[i + 1 :]:
+            ba, bb = a.bounding_box(), b.bounding_box()
+            if any(
+                lo > hi
+                for lo, hi in (
+                    (ba.min.X, bb.max.X),
+                    (bb.min.X, ba.max.X),
+                    (ba.min.Y, bb.max.Y),
+                    (bb.min.Y, ba.max.Y),
+                    (ba.min.Z, bb.max.Z),
+                    (bb.min.Z, ba.max.Z),
+                )
+            ):
+                continue
+            both = a & b  # None when the two share nothing
+            v = both.volume if both is not None else 0.0
+            if v > 1e-2:
+                clashes.append(f"{a.label} x {b.label}: {v:.1f} mm3")
+    assert not clashes, "clashes: " + "; ".join(clashes)
+
+    free = []  # the weighed group must touch nothing but its load cell
+    for w in (s for s in solids if s.label in w_labels):
+        for other in solids:
+            if other.label in w_labels or other.label in ("load_cell", "cable_servo"):  # the servo's slack lead also bridges
+                continue
+            bw, bo = w.bounding_box(), other.bounding_box()
+            if any(
+                lo - hi > 3
+                for lo, hi in (
+                    (bw.min.X, bo.max.X),
+                    (bo.min.X, bw.max.X),
+                    (bw.min.Y, bo.max.Y),
+                    (bo.min.Y, bw.max.Y),
+                    (bw.min.Z, bo.max.Z),
+                    (bo.min.Z, bw.max.Z),
+                )
+            ):
+                continue
+            gap = w.distance(other)
+            if gap < 0.9:
+                free.append(f"{w.label} is {gap:.2f} mm from {other.label}")
+    assert not free, "weighed parts too close to fixed ones: " + "; ".join(free)
+
+    by_label = {s.label: s for s in solids} | {"funnels": m["funnels"], "lands": m["lands"]}
+    assert by_label["feed_wheel"].distance(by_label["wheel_floor"]) < 0.01, "the wheel's thrust rings do not reach its floor"
+    if plant == "gap":  # funnel mouths left 1 mm above the shutter, as they were before the lips
+        by_label["funnels"] = m["funnels"].translate((0, 0, 0.7))
+    measured = {name: by_label[x].distance(by_label[y]) for name, (x, y) in GAP_PAIRS.items()}
+    off = {name: f"{g:.2f} mm, not {GAPS[name]}" for name, g in measured.items() if abs(g - GAPS[name]) > 0.05}
+    assert not off, f"gaps feed can reach differ from the ones declared: {off}"
+
+    info = dict(
+        pocket_g=pocket_g,
+        step_g=step_g,
+        tray_g=4 * funnel_cm3 * BULK_DENSITY,
+        hopper_l=hopper_l,
+        slot_d=slot_inscribed_d(),
+        gaps=measured,
+        height=ROD_TOP + 40,
+        disc_top=disc_top,
+        wheel_ratio=RIM_T / PINION_T,
+        disc_ratio=DISC_GEAR_T / DISC_PINION_T,
+        servo_swing=swing,
+        link_worst=worst,
+        screws=len(kit.items),
+    )
+    return solids, feed, info
+
+
+def sweep_linkage(steps=45):
+    """The servo's swing over the shutter's 45 deg, and the worst angle between the link and either crank."""
+    angles, worst = [], 180.0
+    for k in range(steps + 1):
+        p, t = linkage(PIN_CLOSED + (PIN_OPEN - PIN_CLOSED) * k / steps)
+        angles.append(math.atan2(t[1] - SERVO_AT[1], t[0] - SERVO_AT[0]))
+        for a, b in (
+            ((p[0] - t[0], p[1] - t[1]), (SERVO_AT[0] - t[0], SERVO_AT[1] - t[1])),
+            ((t[0] - p[0], t[1] - p[1]), (-p[0], -p[1])),
+        ):
+            mu = math.degrees(math.acos((a[0] * b[0] + a[1] * b[1]) / (math.hypot(*a) * math.hypot(*b))))
+            worst = min(worst, mu, 180 - mu)
+    return abs(math.degrees(angles[-1] - angles[0])), worst
+
+
+def print_fit(shape):
+    """How a part fits the Form 3L: square to the build volume (large discs stand on edge), tilted, or not at all."""
+    b = shape.bounding_box()
+    dims = sorted([b.max.X - b.min.X, b.max.Y - b.min.Y, b.max.Z - b.min.Z], reverse=True)
+    lim = sorted(FORM_3L, reverse=True)
+    if all(d <= m for d, m in zip(dims, lim, strict=True)):
+        return "fits square" if dims[1] <= 200 else "fits on edge"
+    long_, mid, short = dims
+    for deg in range(5, 90, 5):  # tilt the two larger sizes against width and height
+        t = math.radians(deg)
+        if long_ <= 335 and mid * math.cos(t) + short * math.sin(t) <= 200 and mid * math.sin(t) + short * math.cos(t) <= 300:
+            return f"tilted {deg} deg"
+        if mid <= 200 and long_ * math.cos(t) + short * math.sin(t) <= 335 and long_ * math.sin(t) + short * math.cos(t) <= 300:
+            return f"tilted {deg} deg"
+    return "does not fit: split it"
+
+
+def report(solids, info):
+    printed = [s for s in solids if s.group not in ("Bought parts", "Screws and pins", "Seals", "Cables")]
+    print(
+        f"ROD FEEDER: {len(solids)} parts ({len(printed)} printed, {info['screws']} screws and pins), no clashes; "
+        "the weighed group clears everything but the load cell and the servo's lead by 0.9 mm or more"
+    )
+    print(
+        f"  height {info['height']:.0f} mm to the top of the hanging eye; hopper {info['hopper_l']:.1f} L = "
+        f"{info['hopper_l'] * BULK_DENSITY:.1f} kg to the refill mark"
+    )
+    print(
+        f"  one pocket {info['pocket_g']:.1f} g; one 45 deg index {info['step_g']:.0f} g; the tray holds {info['tray_g']:.0f} g"
+    )
+    print(
+        f"  slots {SLOT_DEG:.0f} deg wide, a {info['slot_d']:.0f} mm circle fits = "
+        f"{info['slot_d'] / PELLET_MAX:.1f} widths of a {PELLET_MAX:.0f} mm pellet; "
+        f"seal {(45 - 2 * SLOT_DEG) / 2:.1f} deg each side"
+    )
+    gaps = "; ".join(f"{name} {g:.1f}" for name, g in info["gaps"].items())
+    print(f"  gaps feed can reach, mm, measured: {gaps}; the smallest pellet is {PELLET_MIN} mm")
+    print(f"  the first three lie beside resting feed and may be {0.7 * PELLET_MIN:.2f} at most; the last is beside falling feed")
+    print(f"  wheel gear {info['wheel_ratio']:.2f}:1 after the gearbox; disc gear {info['disc_ratio']:.1f}:1")
+    print(
+        f"  shutter linkage: horn {HORN:.1f} mm, link {LINK:.1f} mm, servo swings {info['servo_swing']:.0f} deg, "
+        f"never closer than {info['link_worst']:.0f} deg to locking"
+    )
+    for s in printed:
+        print(f"  PRINT {s.label}: {print_fit(s)}; {s.volume / 1000:.0f} cm3")
+
+
+def assembly(solids, feed, label, cut=None, turn=0.0):
+    kids = []
+    for s in solids + feed:
+        shape = turned(s, turn) if turn else s
+        if cut is not None:
+            shape = shape & cut
+        if shape is None or shape.volume < 1e-3:
+            continue
+        shape.label, shape.color = s.label, s.color
+        kids.append(shape)
+    asm = bd.Compound(children=kids)
+    asm.label = label
+    return asm
+
+
+HALF = lambda: box(700, 350, 800, 0, 175, -50)  # noqa: E731  keeps y >= 0: the half behind the cut
+
+
+def prove_checks_fail():
+    """Plant three faults; each must stop the build."""
+    for fault, words in (("clash", "clashes"), ("touch", "too close"), ("gap", "gaps feed can reach")):
+        try:
+            build(plant=fault)
+        except AssertionError as err:
+            assert words in str(err), f"planted {fault} tripped the wrong check: {err}"
+            print(f"  planted fault '{fault}' caught: {str(err)[:110]}")
+        else:
+            raise SystemExit(f"planted fault '{fault}' was NOT caught: the check is blind")
+
+
+@model
+def rod_feeder():
+    solids, feed, info = build()
+    report(solids, info)
+    prove_checks_fail()
+    return assembly(solids, feed, "rod_feeder")
+
+
+@model
+def rod_feeder_section_cables():
+    """Cut along the cable channel: both bays, the wheel's motor and pinion, the rod's cross hole."""
+    solids, feed, _ = build()
+    return assembly(solids, feed, "rod_feeder_section_cables", cut=HALF(), turn=-BAY_DEG)
+
+
+@model
+def rod_feeder_section_outlets():
+    solids, feed, _ = build()
+    return assembly(solids, feed, "rod_feeder_section_outlets", cut=HALF(), turn=-45.0)
+
+
+if __name__ == "__main__":
+    rod_feeder()
+    rod_feeder_section_cables()
+    rod_feeder_section_outlets()

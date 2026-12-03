@@ -2,13 +2,13 @@
 
 # 🐟 Automated Food Dispenser
 
-**A Wi-Fi feeder that hangs above a big aquarium, meters one portion of pellets, and throws it across the whole surface.**
+**A Wi-Fi feeder that hangs over a fish tank, weighs out each round of feed, and throws it in a ring midway to the wall.**
 
 [![CI](https://github.com/RenzoRamirez26/afd-feeder/actions/workflows/ci.yml/badge.svg)](https://github.com/RenzoRamirez26/afd-feeder/actions/workflows/ci.yml)
 ![Status](https://img.shields.io/badge/status-design%20%26%20software-orange)
 ![MCU](https://img.shields.io/badge/MCU-ESP32--WROOM--32-blue?logo=espressif&logoColor=white)
 ![Python](https://img.shields.io/badge/python-3.11%2B-3776AB?logo=python&logoColor=white)
-![CAD](https://img.shields.io/badge/CAD-CadQuery%20%2B%20Shapr3D-6f42c1)
+![CAD](https://img.shields.io/badge/CAD-build123d%20(text--to--cad)-6f42c1)
 ![License](https://img.shields.io/badge/license-TBD-lightgrey)
 
 Senior Design · Electrical Engineering · Fall 2026
@@ -40,42 +40,45 @@ Senior Design · Electrical Engineering · Fall 2026
 
 ## What it does
 
-The tank is 3 ft across and 4.5 ft tall, so a feeder that drops food in one spot starves the fish at the far wall. This one:
+The DSU aquaponics tanks hold 2,500 gal each and are about 8 ft across, with about 200 fish per tank. A feeder that drops food in one spot feeds only the fish under it. This one hangs over the middle of the tank on one rod and:
 
-1. **Weighs twice.** A 10 kg bar load cell under the hopper tells the phone how much food is left; a 1 kg cell under the bowl at the funnel outlet weighs every portion before it is thrown (one HX711 each).
-2. **Meters a fixed portion** with a rotary pocket valve: a stepper indexes a rotor plate over a fixed lower plate, and every index releases the same volume of pellets.
-3. **Scatters the portion** with a vaned spinning disc driven by a DC gear motor, speed-capped so pellets land on the water, not on the floor.
+1. **Weighs every round.** A feed wheel with eight pockets turns 45° at a time, about 12 g, into a weigh tray on a 1 kg load cell, and stops when the tray holds 123 g. Half a bucket is three rounds.
+2. **Counts the hopper down.** The hopper is not weighed. Its level starts at 3.1 kg when someone refills it to the mark and presses Refilled, and drops by every gram the tray weighs.
+3. **Scatters the round.** A small servo turns a shutter under the tray; the feed falls through four holes onto a spinning disc with a cone and six curved vanes. One disc speed lands it in a ring about midway between the feeder and the tank wall.
 4. **Runs the schedule** on an ESP32 with a DS3231 clock, battery-powered, and **serves a phone dashboard** over Wi-Fi.
+
+Feed: Purina AquaMax, sized for anything from 0.5 mm crumble to a 3 mm pellet. The design's numbers and where each came from are in [`docs/contract.md`](docs/contract.md).
 
 ## Preview
 
 <table align="center">
   <tr>
     <td align="center"><img src="docs/images/dashboard_preview.png" width="230"><br><sub><b>Phone dashboard</b><br>level · schedule · dispense now</sub></td>
-    <td align="center"><img src="cad/previews/AFD_flinger_disc_mockup_preview.png" width="260"><br><sub><b>Flinger disc</b><br>Ø350 · 5 vanes · D-bore hub</sub></td>
-    <td align="center"><img src="cad/previews/AFD_valve_plate_mockup_preview.png" width="260"><br><sub><b>Rotary valve plate</b><br>Ø340 · 4 wedge ports</sub></td>
-    <td align="center"><img src="cad/previews/AFD_funnel_mockup_preview.png" width="260"><br><sub><b>Funnel</b><br>Ø350 → four Ø30 outlets</sub></td>
+    <td align="center"><img src="cad/previews/rod_feeder_sections.png" width="560"><br><sub><b>The feeder in section</b><br>hopper · metering · spreader · base, on one fixed hollow rod</sub></td>
   </tr>
 </table>
 
-More: the [mechanical elevation and feeder-to-phone sketch](docs/diagrams/tank_feeder_diagrams.html) (open in a browser) and the
-[dimensioned disc drawing](docs/drawings/AFD_flinger_disc_drawing.pdf).
+More drawings (plans, power, the gaps feed can reach, the fit-test print) are in [`cad/README.md`](cad/README.md), and where the feed lands is in
+[`docs/model/RESULTS.md`](docs/model/RESULTS.md). The first mock-ups (a 350 mm flinger disc, a valve plate, a funnel) and their
+[disc drawing](docs/drawings/AFD_flinger_disc_drawing.pdf) are kept in `cad/` as history; the rod layout replaces them.
 
 ## Features
 
 | Status | Feature | Notes |
 |:-:|---|---|
 | 🎉 | **Phone dashboard** | Alpine.js, single file, themes (Auto / Light / Dark / Aquarium), 24 h history. Food level gauge, status, schedule editor, Dispense now, accessible tare confirmation, toast notifications. Falls back to demo data when no feeder answers. |
-| 🎉 | **Simulated feeder** | `software/sim/sim_server.py`, Python standard library only. Same JSON API as the ESP32; can inject a jam or refill the hopper. |
-| 🎉 | **ESP32 firmware** | Non-blocking dispense state machine, jam detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
+| 🎉 | **Simulated feeder** | `software/sim/sim_server.py`, Python standard library only. Same JSON API as the ESP32, dosing by weight like the firmware; can inject a jam, empty or refill the hopper. |
+| 🎉 | **ESP32 firmware** | Non-blocking dispense state machine that doses each round by weight, counted hopper level, jam and empty-hopper detection, low-battery lockout, schedule stored in NVS, NTP + RTC, HTTP Basic Auth. |
 | 🎉 | **Hardware abstraction layer** | One `#define` flips the firmware between simulated and real hardware. CI compiles both. |
-| 🎉 | **API contract test** | `tests/test_api_contract.py` runs the simulator and checks every endpoint on each push. |
+| 🎉 | **Tests** | `tests/`: the API contract against the simulator on each push; the carrier board against the firmware's pin map; and the feed delivery model against closed-form answers. |
 | 🎉 | **24 h hopper history on the dashboard, served by the feeder** | `GET /api/history`: 1440 one-minute samples kept on the ESP32 (~17 KB RAM) or the simulator, drawn as an SVG chart with 1 h / 6 h / 24 h ranges, a low-level band and a crosshair. Survives page reloads. |
 | 🔧 | **Telemetry: Grafana + InfluxDB stack and bridge (laptop/Pi, not the ESP32)** | `software/telemetry/`: Docker stack plus `bridge.py`, which polls `/api/status` into InfluxDB for a provisioned Grafana dashboard. History and alerts only; control stays on the phone dashboard. |
-| 🎉 | **Mathematical model** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
-| 🎉 | **Parametric CAD** | CadQuery scripts export STEP/STL for the disc, valve plate and funnel, plus an orthographic drawing. |
-| 🔧 | **Remaining CAD** | Lower valve plate, support cylinder, housing, motor mounts: not modelled yet. |
-| 🎉 | **Controller carrier PCB** | `hardware/pcb/`: KiCad 8 schematic + board, generated by `gen_kicad.py`. 100 × 80 mm, all through-hole; sockets for the ESP32 DevKit, TMC2208 StepStick, HX711, DS3231 and buck module. Placed and netted, not yet routed. |
+| 🎉 | **First mathematical model (earlier layout)** | Beverloo outlet flow, pocket-volume metering, throw-speed cap, disc inertia, counter-rotation, load-cell resolution. Drove BOM Rev B. |
+| 🔧 | **Feed delivery model for the rod layout** | [`docs/model/`](docs/model/RESULTS.md): feed budget, slot flow, pellets on the vaned disc, where they land by disc speed, height and feed size, and how the feeder hangs. On assumed pellet properties until the bench tests are done. |
+| 🎉 | **First CAD mock-ups (earlier layout)** | CadQuery scripts export STEP/STL for a disc, valve plate and funnel, plus an orthographic drawing. Superseded by the rod layout. |
+| 🔧 | **Rod layout (current design)** | [`cad/layout/rod_feeder.py`](cad/README.md): four closed modules on one fixed hollow rod, dosing by weight; 107 parts with screws, gears and cable routes. The build stops on a clash, on a weighed part too near a fixed one, or on a gap wide enough for the smallest feed. |
+| 🔧 | **Fit-test print** | [`cad/layout/fit_test.py`](docs/print-fits.md): six slices of the real parts, 152 cm³ of resin, to check the 0.3 mm gaps before the full print. STL files in `cad/exports/fit_test/`. |
+| 🎉 | **Controller carrier PCB, Rev B** | `hardware/pcb/`: KiCad 8 schematic + board, generated by `gen_kicad.py`. 100 × 80 mm, all through-hole; sockets for the ESP32 DevKit, TMC2208 StepStick, one HX711, DS3231 and buck module, and a servo header. Placed and netted, not yet routed. |
 | ❗ | **Hardware validation** | Nothing has been flashed, printed or wired. The model's numbers are estimates until the bench tests in [decisions.md](docs/decisions.md) are run. |
 
 ## Quick start
@@ -89,7 +92,7 @@ make            # lists every project command
 make sim        # dashboard + simulated feeder at http://localhost:8080
 ```
 
-Open <http://localhost:8080>, press **Dispense now**, and watch the hopper weight drop through a full cycle.
+Open <http://localhost:8080>, press **Dispense now**, and watch a round being weighed into the tray, thrown, and taken off the hopper count.
 
 **On the real feeder.** Once flashed, the feeder answers at <http://afd.local> on the same Wi-Fi. Scan to open:
 
@@ -100,14 +103,15 @@ Open <http://localhost:8080>, press **Dispense now**, and watch the hopper weigh
 | Command | What it does | Needs |
 |---|---|---|
 | `make sim-locked` | Same, behind a password (`PASSWORD=fish` by default) | – |
-| `make test` | API contract test against the simulator | `pip install pytest` |
+| `make test` | All tests: API contract against the simulator, board against firmware pins, feed model | `pip install pytest` (the model tests also need `numpy matplotlib`) |
 | `make lint` | Ruff over the Python | `pip install ruff` |
 | `make embed` | Bake `index.html` into `dashboard_html.h` for the firmware | – |
 | `make demo-sync` | Re-copy `software/dashboard/index.html` into `docs/demo/` so the [GitHub Pages demo](https://renzoramirez26.github.io/afd-feeder/demo/) matches the real dashboard | – |
 | `make qr` | QR code for the dashboard URL, printed to the terminal and saved to `docs/images/demo_qr.*` (`URL=...`) | `pip install segno` |
 | `make telemetry-up` / `make telemetry-down` | Start / stop InfluxDB + Grafana at <http://localhost:3000> (admin/admin) | Docker Desktop |
 | `make bridge` | Poll the feeder into InfluxDB every 10 s (`BRIDGE_ARGS="--feeder http://<esp32-ip>"`) | `make telemetry-up` |
-| `make cad` | Regenerate STEP/STL exports and previews | `pip install cadquery` |
+| `make model` | Run the feed delivery model: `docs/model/RESULTS.md` and its plots | `pip install numpy matplotlib` |
+| `make cad` | Regenerate the first mock-ups' STEP/STL exports (the rod layout builds with `cad run`, see `cad/README.md`) | `pip install cadquery` |
 | `make docs` | Regenerate architecture diagram, BOM and drawing | `pip install reportlab matplotlib` |
 
 On Windows without `make`, run the Python scripts the Makefile lists directly.
@@ -130,18 +134,19 @@ On Windows without `make`, run the Python scripts the Makefile lists directly.
    index.html                       │                        │
                                  hal_real.cpp            hal_sim.cpp
                                     │
-                        HX711 · stepper · Hall · MOSFET/PWM · ADC
+                   HX711 · stepper · Hall · servo · MOSFET/PWM · ADC
 ```
 
-Three programs share **one JSON API** (`GET /api/status`, `POST /api/dispense`, `GET/POST /api/schedule`, `POST /api/tare`, `GET /api/history`),
+Three programs share **one JSON API** (`GET /api/status`, `POST /api/dispense`, `GET/POST /api/schedule`, `POST /api/tare`, `POST /api/refilled`, `GET /api/history`),
 documented in [`software/README.md`](software/README.md). The contract test guards it and the PR template asks whether a change
 touches it. Change dashboard, simulator and firmware together, in one commit.
 
 ## Bill of materials
 
-AFD-001 Rev C. Headline parts: ESP32 DevKit, DS3231 RTC, 10 kg + 1 kg bar load cells with two HX711s, NEMA 17 stepper
-with a 5.18:1 planetary gearbox on a TMC2208 StepStick driver (A4988 needs ≥ 8 V; the 2S pack is 6.0–8.4 V) and A3144 home sensor, DC gear motor + MOSFET
-driver, 2S 18650 pack with BMS and buck converter, three-line suspension, seven PETG printed parts.
+AFD-001 Rev D. Headline parts: ESP32 DevKit, DS3231 RTC, one 1 kg bar load cell with an HX711, NEMA 17 stepper
+with a 5.18:1 planetary gearbox on a TMC2208 StepStick driver (A4988 needs ≥ 8 V; the 2S pack is 6.0–8.4 V), A3144 Hall switch,
+MG90S shutter servo, DC gear motor + MOSFET driver, 2S 18650 pack with protection board, fuse, charging port and buck converter,
+and 24 resin printed parts (Form 3L).
 
 <p align="center">
   <a href="docs/bom/output/AFD_Bill_of_Materials.pdf"><img src="docs/images/bom_page1.png" alt="Bill of materials, page 1" width="720"></a><br>
@@ -155,8 +160,8 @@ generated by `hardware/pcb/gen_kicad.py` (change a pin or a position there, re-r
 byte-for-byte).
 
 <p align="center">
-  <img src="hardware/pcb/afd_controller_placement.svg" alt="Controller carrier PCB, Rev A placement" width="720"><br>
-  <sub>Rev A · 100 × 80 mm · 2 layers · 28 parts, 28 nets · placed and netted, <b>unrouted</b></sub>
+  <img src="hardware/pcb/afd_controller_placement.svg" alt="Controller carrier PCB, Rev B placement" width="720"><br>
+  <sub>Rev B · 100 × 80 mm · 2 layers · 30 parts, 28 nets · placed and netted, <b>unrouted</b></sub>
 </p>
 
 | Block | Parts on the board |
@@ -164,7 +169,8 @@ byte-for-byte).
 | Power | J1 2S pack → F1 3 A fuse → Q2 P-MOSFET reverse protection → SW1 → VBAT; MP1584 buck → 5 V → DevKit VIN; 100k/33k divider → GPIO34 |
 | Disc motor | IRLZ44N low-side switch on GPIO25, gate resistor + pull-down, 1N5822 flyback, screw terminal |
 | Valve stepper | StepStick socket (TMC2208; A4988/DRV8825 fit but need VMOT ≥ 8 V), STEP/DIR/EN on GPIO 26/27/14, microstep jumpers, JST header |
-| Sensing & time | two HX711 sockets: hopper (GPIO 32/33) and bowl (GPIO 16/17), DS3231 socket (I2C 21/22), Hall header with 10k pull-up (GPIO13), spare I2C header |
+| Shutter servo | 3-pin header (GND, 5 V, signal), 220 Ω in the signal line from GPIO 18, 470 µF on 5 V beside it |
+| Sensing & time | one HX711 socket for the weigh tray's scale (GPIO 32/33), DS3231 socket (I2C 21/22), Hall header with 10k pull-up (GPIO13), spare I2C header |
 
 Pin map, wiring, driver and microstep settings, and the
 steps to route it and plot Gerbers are in [`hardware/pcb/README.md`](hardware/pcb/README.md).
@@ -174,11 +180,14 @@ steps to route it and plot Gerbers are in [`hardware/pcb/README.md`](hardware/pc
 ```
 software/      firmware (ESP32), dashboard (HTML), simulated feeder,              -> software/README.md
                telemetry (Grafana + InfluxDB stack and bridge, off-board)       -> software/telemetry/README.md
-cad/           parametric CAD scripts (CadQuery) and their STEP/STL exports     -> cad/README.md
+cad/           the rod layout (layout/rod_feeder.py), its drawings and the fit test    -> cad/README.md
 hardware/      controller carrier PCB (KiCad 8, generated by pcb/gen_kicad.py)  -> hardware/pcb/README.md
-tests/         API contract test, run by CI against the simulator
+tests/         API contract, board-against-firmware pins, feed delivery model
 docs/
+  contract.md    every number the design hangs on, and where it came from
   decisions.md   decisions log: what was decided, why, and what is still open
+  print-fits.md  resin fits, and what to try on the fit-test print
+  model/         feed delivery model: where the feed lands (RESULTS.md)
   architecture/  system architecture diagram generator + SVG/PDF/draw.io
   bom/           bill of materials generator + PDF
   drawings/      dimensioned part drawings
@@ -192,24 +201,25 @@ docs/
 
 | Doc No. | Title | Rev | Where |
 |---|---|:-:|---|
-| AFD-001 | Bill of Materials | B | [docs/bom](docs/bom) |
-| AFD-002 | System Architecture | A | [docs/architecture](docs/architecture) |
+| AFD-001 | Bill of Materials | D | [docs/bom](docs/bom) |
+| AFD-002 | System Architecture | B | [docs/architecture](docs/architecture) |
 | AFD-003 | ESP32 Firmware | B | [software/firmware](software/firmware) |
-| AFD-004 | Flinger Disc Drawing | A | [docs/drawings](docs/drawings) |
-| AFD-005 | Controller Carrier PCB | A | [hardware/pcb](hardware/pcb) |
+| AFD-004 | Flinger Disc Drawing (earlier layout) | A | [docs/drawings](docs/drawings) |
+| AFD-005 | Controller Carrier PCB | B | [hardware/pcb](hardware/pcb) |
 | — | Project Charter | draft | Claude Docs, linked from [docs/README.md](docs/README.md) |
 | — | Physical Model & Signaling Concept | draft | Claude Docs |
 | — | Mathematical & Physical Model | draft | Claude Docs |
 
 ## Open design questions
 
-The model surfaced these; each is settled by a bench test, then recorded in [`docs/decisions.md`](docs/decisions.md).
+Each is settled by a bench test, then recorded in [`docs/decisions.md`](docs/decisions.md). The full list is under *Not checked yet* in [`docs/contract.md`](docs/contract.md).
 
-- **Valve motor (decided 2026-12-01).** A geared NEMA 17 (5.18:1). The rescaled rotor drags 0.24–0.34 N·m of feed, and a caught 7 mm pellet would take 2–5 N·m to crush, so the valve has an anti-pinch flap, a UHMW-taped lower plate, and firmware that backs off and retries.
-- **Suspension.** A single rope and swivel lets the body counter-rotate (~75 RPM). Three lines should stop it.
-- **Port width.** Rotor ports of about 22° for a 12 g index, not the 40° first sketched.
-- **Disc speed.** Capped at 96–165 RPM at 0.10 m above the water; calibrate with a throw test.
-- **Battery.** Two cells plus a buck converter, or one cell plus a boost converter.
+- **The 0.3 mm gaps.** Feed lies against three gaps that must stay under 0.35 mm for a 0.5 mm crumb. Print the fit test first; the fallback is a wider gap with a felt or brush wiper.
+- **The ring.** The model says the leading vanes land feed in a full ring midway to the wall at about 165 RPM. Check where it lands, and for broken pellets, with the first printed spreader.
+- **The feed.** Which AquaMax bag the facility uses (one sinks, one half floats), and whether fine crumble flows through the 14 mm slots.
+- **The rod.** Whether a resin rod carries the hanging load; the final build uses a metal tube.
+- **Hanging.** One line lets the feeder turn against the disc (about 8 to 13 RPM). Two lines to the eye, or a hook that cannot turn, hold it still.
+- **Power.** Whether the 5 V rail holds when the shutter servo starts; it shares the regulator with the ESP32.
 
 ## Toolchain
 
@@ -221,7 +231,7 @@ Record the versions you build with here so a later rebuild matches.
 | ESP32 board package | 3.x (CI); also builds on 2.x |
 | ArduinoJson · HX711 · RTClib | ___ · ___ · ___ |
 | Python | 3.11+ |
-| CadQuery · ReportLab · matplotlib | ___ · ___ · ___ |
+| text-to-cad `cad` (build123d) · ReportLab · matplotlib · numpy | 0.11.22 · ___ · ___ · ___ |
 | Shapr3D (mechanical) · KiCad (PCB) | ___ · 8.x (files are KiCad 8 format) |
 
 ## Conventions

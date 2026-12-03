@@ -1,5 +1,37 @@
 # CAD
 
+## Rod layout (current design): `cad/layout/rod_feeder.py`
+
+Four closed modules on one fixed hollow rod: hopper, metering with its electronics, spreader, base. Built with the
+text-to-cad `cad` tool (build123d, `uv tool install cad`):
+
+```
+cad run cad/layout/rod_feeder.py          # builds the model and runs its checks
+cad run cad/scripts/rod_feeder_cuts.py    # cuts it with five planes
+cad run cad/layout/fit_test.py            # the fit-test pieces: checks them and writes cad/exports/fit_test/*.stl
+python3 cad/scripts/rod_feeder_sheet.py   # draws the five sheets in cad/previews/ (rod_feeder_*.png)
+```
+
+The build stops if two parts share volume, if a weighed part comes within 0.9 mm of a fixed one, if a pocket could be
+open to an inlet and an outlet at once, if the shutter linkage nears locking, or if a gap that feed lies against is wide
+enough for the smallest feed (0.5 mm). Three planted faults prove the first two checks and the gap check can fail. The numbers and their sources are in `docs/contract.md`.
+
+![Sections](previews/rod_feeder_sections.png)
+![Plans](previews/rod_feeder_plans.png)
+![Power](previews/rod_feeder_power.png)
+![Gaps](previews/rod_feeder_gaps.png)
+
+### Fit test
+
+Six slices of the real parts, to print before the 180 mm parts (`docs/print-fits.md` says what to try):
+
+![Fit test](previews/rod_feeder_fit_test.png)
+
+The scripts below are the earlier mock-ups and the pocket valve (`cad/metering/large_set.py`), which the rod layout
+supersedes.
+
+## Earlier parts
+
 Parametric parts written as CadQuery scripts. Every dimension is a named value at the
 top of its script; change it and re-run to regenerate the STEP (for Shapr3D or Fusion 360)
 and STL (for a slicer). Units are millimetres.

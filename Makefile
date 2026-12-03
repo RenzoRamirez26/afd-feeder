@@ -1,5 +1,5 @@
 # Project verbs. Run `make` with no target to list them.
-.PHONY: help sim sim-locked embed demo-sync qr test lint telemetry-up telemetry-down bridge cad drawing arch bom docs clean
+.PHONY: help sim sim-locked embed demo-sync qr test lint telemetry-up telemetry-down bridge cad drawing arch bom model docs clean
 
 PY ?= python3
 
@@ -18,6 +18,7 @@ help:
 	@echo "  make drawing    regenerate the flinger disc drawing into docs/drawings"
 	@echo "  make arch       regenerate the architecture diagram (SVG, PDF, draw.io)"
 	@echo "  make bom        regenerate the bill of materials PDF"
+	@echo "  make model      run the feed delivery model: docs/model/RESULTS.md and its plots"
 	@echo "  make docs       arch + bom + drawing"
 	@echo "  make clean      remove generated scratch output"
 
@@ -67,6 +68,9 @@ drawing:
 
 arch:
 	$(PY) docs/architecture/make_architecture.py
+
+model:
+	$(PY) docs/model/feed_model.py
 
 bom:
 	$(PY) docs/bom/generate_bom.py

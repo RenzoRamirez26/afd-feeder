@@ -9,9 +9,12 @@ and DS3231 breakouts and the buck module plug into sockets; the discrete parts
 Hall pull-up, bulk caps, screw terminals) are on the board. Everything is
 through-hole so it can be hand-soldered.
 
+Rev B (2026-12-02, rod layout): one scale and a shutter servo. U5 is the weigh tray's HX711 (LC1, 1 kg);
+the hopper is not weighed, so Rev A's second HX711 socket (U7, GPIO 16/17) is gone. New: J6, a 3-pin servo
+header on GPIO 18 with 5 V, its series resistor R6 and a bulk capacitor C6 beside it.
+
 Reference designators follow the BOM (AFD-001) and the architecture diagram (AFD-002):
-U1 ESP32, U2 DS3231, U4 buck, U5 HX711 (hopper); the stepper driver is U6 and the second
-HX711 (bowl) is U7, both new. The BOM's
+U1 ESP32, U2 DS3231, U4 buck, U5 HX711 (weigh tray); the stepper driver is U6. The BOM's
 "D1 motor driver" is Q1 here and "D2 stepper driver" is U6; U3 (charge/protect) lives in the
 battery pack, not on this board.
 
@@ -48,8 +51,8 @@ def U() -> str:
 
 ESP32_PINS = [  # DOIT ESP32 DevKit V1, 30 pins. Row A = pins 1-15, row B = 16-30
     ("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "D15", None), ("4", "D2", None),
-    ("5", "D4", None), ("6", "RX2", "HX2_DT"), ("7", "TX2", "HX2_SCK"), ("8", "D5", None),
-    ("9", "D18", None), ("10", "D19", None), ("11", "D21", "SDA"), ("12", "RX0", None),
+    ("5", "D4", None), ("6", "RX2", None), ("7", "TX2", None), ("8", "D5", None),
+    ("9", "D18", "SERVO_PWM"), ("10", "D19", None), ("11", "D21", "SDA"), ("12", "RX0", None),
     ("13", "TX0", None), ("14", "D22", "SCL"), ("15", "D23", None),
     ("16", "VIN", "5V"), ("17", "GND", "GND"), ("18", "D13", "HALL"), ("19", "D12", None),
     ("20", "D14", "STEP_EN"), ("21", "D27", "DIR"), ("22", "D26", "STEP"),
@@ -80,10 +83,7 @@ PARTS = [
      "6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"),
     ("U5", "HX711 module (MCU side)", "hdr1x4",
      [("1", "GND", "GND"), ("2", "DT", "HX_DT"), ("3", "SCK", "HX_SCK"), ("4", "VCC", "3V3")],
-     "Hopper scale amplifier (LC1, 10 kg). Load cell wires (E+ E- A- A+) go to the module's other edge"),
-    ("U7", "HX711 module (MCU side)", "hdr1x4",
-     [("1", "GND", "GND"), ("2", "DT", "HX2_DT"), ("3", "SCK", "HX2_SCK"), ("4", "VCC", "3V3")],
-     "Bowl scale amplifier (LC2, 1 kg). Weighs each portion; load cell wires go to the module's other edge"),
+     "Weigh tray scale amplifier (LC1, 1 kg bar cell). Load cell wires (E+ E- A- A+) go to the module's other edge"),
     ("Q1", "IRLZ44N", "to220",
      [("1", "G", "Q1_GATE"), ("2", "D", "MOTOR_N"), ("3", "S", "GND")],
      "Logic-level N-MOSFET, low-side switch for the disc gear motor"),
@@ -129,6 +129,13 @@ PARTS = [
     ("J4", "Hall sensor (JST-XH 3)", "hdr1x3",
      [("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "OUT", "HALL")],
      "A3144 at the valve rim; active LOW"),
+    ("J6", "Servo (3-pin)", "hdr1x3",
+     [("1", "GND", "GND"), ("2", "5V", "5V"), ("3", "SIG", "SERVO_SIG")],
+     "MG90S on the weigh tray. Pin 1 is GND: brown wire to the square pad, red in the middle, orange to SIG"),
+    ("R6", "220R", "res_axial", [("1", "1", "SERVO_PWM"), ("2", "2", "SERVO_SIG")],
+     "Servo signal series resistor (GPIO 18)"),
+    ("C6", "470uF 10V", "cap_radial8", [("1", "+", "5V"), ("2", "-", "GND")],
+     "Bulk cap at the servo header: the servo's start-up current must not dip the ESP32's 5 V"),
     ("J5", "Spare I2C", "hdr1x4",
      [("1", "3V3", "3V3"), ("2", "GND", "GND"), ("3", "SDA", "SDA"), ("4", "SCL", "SCL")],
      "Future sensor header"),
@@ -171,6 +178,8 @@ FOOTPRINTS = {
                   "outline": (2.0, -1.2, 8.2, 1.2)},
     "cap_radial": {"pads": [(0, 0, 0.8, 1.6, "rect"), (2.5, 0, 0.8, 1.6, "circle")],
                    "outline": (-2.0, -3.3, 4.5, 3.3)},
+    "cap_radial8": {"pads": [(0, 0, 0.8, 1.6, "rect"), (3.5, 0, 0.8, 1.6, "circle")],
+                    "outline": (-2.25, -4.0, 5.75, 4.0)},
     "cap_ceramic": {"pads": [(0, 0, 0.8, 1.6, "rect"), (5.08, 0, 0.8, 1.6, "circle")],
                     "outline": (-0.5, -1.5, 5.6, 1.5)},
     "screw2": {"pads": [(0, 0, 1.3, 2.6, "rect"), (5.08, 0, 1.3, 2.6, "circle")],
@@ -191,7 +200,6 @@ PLACE = {  # ref: (x, y, rotation)
     "J3": (96.0, 44.0, 0),
     "C1": (72.0, 54.0, 0),
     "U5": (96.0, 54.0, 0),
-    "U7": (108.0, 54.0, 0),      # second HX711 beside the first
     "U2": (96.0, 62.0, 0),
     "J5": (96.0, 70.0, 0),
     "J4": (96.0, 78.0, 0),
@@ -211,7 +219,10 @@ PLACE = {  # ref: (x, y, rotation)
     "R3": (72.0, 70.0, 0),
     "R4": (72.0, 74.0, 0),
     "D1": (72.0, 80.0, 0),
-    "J2": (84.0, 66.0, 0),
+    "J2": (86.0, 64.0, 0),       # Rev B: moved off R3's pad, which sat inside this terminal's courtyard
+    "R6": (106.0, 72.0, 0),      # Rev B: servo signal resistor, header and bulk cap in the lower right corner
+    "J6": (106.0, 78.0, 0),
+    "C6": (110.0, 87.0, 0),
 }
 
 # ----------------------------------------------------------------------------
@@ -309,18 +320,18 @@ def schematic(nets):
                         f'(effects (font (size 1.27 1.27)) (justify {just})) (uuid "{U()}") '
                         f'(property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {sx:.2f} {sy:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes))))')
     notes = [
-        'AFD controller carrier - Rev A',
+        'AFD controller carrier - Rev B',
         'Power: J1 2S pack -> F1 3A -> Q2 reverse protection -> SW1 -> VBAT (6.0-8.4 V)',
         'VBAT feeds U6 VMOT, J2 disc motor (via Q1 low-side), U4 buck -> 5V -> U1 VIN; U1 makes 3V3',
         'Stepper driver U6: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
-        'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 HX2_DT=16 HX2_SCK=17 VBAT=34 SDA=21 SCL=22',
-        'Two scales: U5 weighs the hopper (LC1, 10 kg), U7 weighs the bowl under the funnel (LC2, 1 kg)',
+        'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 SERVO=18 VBAT=34 SDA=21 SCL=22',
+        'One scale: U5 weighs the tray (LC1, 1 kg). The hopper is counted, not weighed. J6 is the shutter servo: 5 V, signal from GPIO 18 through R6',
     ]
     text = "\n".join(f'  (text "{t}" (exclude_from_sim no) (at 40 {200 + 5 * i} 0) (effects (font (size 2 2)) (justify left bottom)) (uuid "{U()}"))'
                      for i, t in enumerate(notes))
     return (f'(kicad_sch (version 20231120) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (uuid "{ROOT_UUID}")\n  (paper "A3")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-11-30") (rev "A") (company "Delaware State University") '
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-02") (rev "B") (company "Delaware State University") '
             f'(comment 1 "Lorenzo Ramirez, Ramon Reyes") (comment 2 "Automated Food Dispenser - Senior Design"))\n'
             f'  (lib_symbols\n' + "\n".join(libs) + '\n  )\n'
             + "\n".join(inst) + "\n" + text + '\n'
@@ -385,11 +396,11 @@ def pcb(nets):
     zone = (f'  (zone (net {nets["GND"]}) (net_name "GND") (layer "B.Cu") (uuid "{U()}") (hatch edge 0.5) '
             f'(connect_pads (clearance 0.4)) (min_thickness 0.25) (filled_areas_thickness no) '
             f'(fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {pts})))')
-    title = (f'  (gr_text "AFD controller  Rev A  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
+    title = (f'  (gr_text "AFD controller  Rev B  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
              f'(effects (font (size 1.5 1.5) (thickness 0.2))))')
     return (f'(kicad_pcb (version 20240108) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (general (thickness 1.6) (legacy_teardrops no))\n  (paper "A4")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-11-30") (rev "A") (company "Delaware State University"))\n'
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-02") (rev "B") (company "Delaware State University"))\n'
             f'{LAYERS}\n'
             f'  (setup (pad_to_mask_clearance 0.05) (allow_soldermask_bridges_in_footprints no) '
             f'(pcbplotparams (layerselection 0x00010fc_ffffffff) (plot_on_all_layers_selection 0x0000000_00000000) (disableapertmacros no) (usegerberextensions no) (usegerberattributes yes) (usegerberadvancedattributes yes) (creategerberjobfile yes) (dashed_line_dash_ratio 12.0) (dashed_line_gap_ratio 3.0) (svgprecision 4) (plotframeref no) (viasonmask no) (mode 1) (useauxorigin no) (hpglpennumber 1) (hpglpenspeed 20) (hpglpendiameter 15.0) (pdf_front_fp_property_popups yes) (pdf_back_fp_property_popups yes) (dxfpolygonmode no) (dxfimperialunits yes) (dxfusepcbnewfont yes) (psnegative no) (psa4output no) (plotreference yes) (plotvalue yes) (plotfptext yes) (plotinvisibletext no) (sketchpadsonfab no) (subtractmaskfromsilk no) (outputformat 1) (mirror no) (drillshape 1) (scaleselection 1) (outputdirectory "")))\n'
@@ -447,14 +458,14 @@ def preview_svg(nets, path: Path):
             else:
                 out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
             out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · placed, unrouted</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev B · 100 × 80 mm · placed, unrouted</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 
 
 LABELS = {  # short names for the labelled preview
     "U1": "ESP32 DevKit V1", "U6": "TMC2208", "U2": "DS3231 clock", "U4": "5 V buck",
-    "U5": "HX711 hopper", "U7": "HX711 bowl", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
+    "U5": "HX711 tray scale", "J6": "servo", "R6": "220R servo", "C6": "470uF", "Q1": "IRLZ44N motor MOSFET", "Q2": "IRF9540 reverse protect",
     "D1": "1N5822 flyback", "F1": "3 A fuse", "SW1": "power switch", "R1": "100k", "R2": "33k",
     "R3": "100R gate", "R4": "100k pull-down", "R5": "10k Hall pull-up", "C1": "100uF", "C2": "100uF",
     "C3": "10uF", "C4": "100nF", "C5": "100nF", "J1": "battery 2S", "J2": "disc motor",
@@ -492,7 +503,7 @@ def labeled_svg(path: Path):
             out.append(f'<text x="{cx}" y="{cy}" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">{ref} · {LABELS.get(ref, value)}</text>')
         else:                              # small parts: reference only, see the table
             out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="11" fill="#fff" font-weight="bold">{ref}</text>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev A · 100 × 80 mm · see table for small parts</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev B · 100 × 80 mm · see table for small parts</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 

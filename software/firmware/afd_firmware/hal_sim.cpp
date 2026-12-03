@@ -7,48 +7,49 @@
 #include "hal.h"
 
 namespace {
-  const float HOPPER_TARE_G = 900.0f;   // the empty funnel itself; what the load cell sees with no food
-  float    hopperGrams   = 3600.0f;
-  float    bowlGrams     = 0.0f;     // feed sitting in the bowl, waiting for the disc
-  float    bowlTare      = 0.0f;
-  float    tareOffset    = HOPPER_TARE_G;   // factory-tared against the empty hopper
+  float    hopperGrams   = 2800.0f;  // what is really in the hopper; the firmware only has its own count
+  float    trayGrams     = 0.0f;     // feed sitting in the weigh tray
+  float    trayTare      = 0.0f;
+  bool     shutterOpen   = false;
   float    batteryVolts  = 7.9f;
   long     stepPosition  = 0;        // steps from the home mark
   uint32_t lastTickMs    = 0;
-  bool     jamArmed      = false;    // Serial 'j': rotor stuck for good (every retry fails)
-  bool     snagArmed     = false;    // Serial 'k': a pellet caught at a pocket edge; backing off frees it
-  const float THROW_G_PER_S = 20.0f; // how fast the spinning disc empties the bowl
-  bool     wasOpen       = false;
-  const float NOISE_G      = 0.12f;  // HX711 rms noise, 10 kg cell
+  bool     jamArmed      = false;    // Serial 'j': wheel stuck for good (every retry fails)
+  bool     snagArmed     = false;    // Serial 'k': a pellet caught at a slot edge; backing off frees it
+  const float RELEASE_G_PER_S = 150.0f; // how fast the open shutter empties the tray (ASSUMPTION, measure)
+  const float NOISE_G      = 0.012f; // HX711 rms noise, 1 kg cell
 
   float noise() { return ((random(-1000, 1001)) / 1000.0f) * NOISE_G * 1.7f; }
 }
 
 void hal_begin() {
   randomSeed(micros());
-  Serial.println("[sim] hardware simulated: hopper 3600 g, battery 7.9 V");
+  Serial.println("[sim] hardware simulated: 2800 g really in the hopper, battery 7.9 V");
   Serial.println("[sim] serial commands: r=refill  j=arm jam  k=arm snag (clears on retry)  e=empty hopper  b=drain battery");
 }
 
 bool hal_isSimulated() { return true; }
 
-float hal_readGrams() { return HOPPER_TARE_G + hopperGrams - tareOffset + noise(); }
-// Zeroes on whatever is on the cell right now, like the real HX711.
-void  hal_tare()      { tareOffset = HOPPER_TARE_G + hopperGrams; }
-
-float hal_readBowlGrams() { return bowlGrams - bowlTare + noise() * 0.1f; }   // 1 kg cell: ~10x finer
-void  hal_tareBowl()      { bowlTare = bowlGrams; }
+float hal_readTrayGrams() { return trayGrams - trayTare + noise(); }
+void  hal_tareTray()      { trayTare = trayGrams; }
+void  hal_shutter(bool open) { shutterOpen = open; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
 
-// A stuck rotor ignores forward steps (the motor skips). Any reverse step frees a snag.
+// A stuck wheel ignores forward steps (the motor skips). Any reverse step frees a snag.
+// Three quarters of the way through a turn the four full pockets are over the outlet slots and drop
+// their feed (one step's worth, +/- 8 %) into the tray.
 void hal_stepperStep(int8_t dir) {
   if (dir < 0) snagArmed = false;
   long pos = ((stepPosition % STEPS_PER_INDEX) + STEPS_PER_INDEX) % STEPS_PER_INDEX;
-  // A jam or snag catches the rotor halfway through an index (not while it sits on a magnet).
-  bool stuck = (jamArmed || snagArmed) && pos > STEPS_PER_INDEX / 2 && pos < STEPS_PER_INDEX * 9 / 10;
+  // A jam or snag catches the wheel halfway through an index (not while it sits on a magnet).
+  bool stuck = (jamArmed || snagArmed) && pos > STEPS_PER_INDEX / 2 && pos < STEPS_PER_INDEX * 7 / 10;  // before the drop point
   if (dir > 0 && stuck) return;
   stepPosition += dir;
+  if (dir > 0 && pos + 1 == STEPS_PER_INDEX * 3 / 4) {
+    float moved = min(hopperGrams, STEP_GRAMS_NOMINAL * (1.0f + random(-80, 81) / 1000.0f));
+    hopperGrams -= moved; trayGrams += moved;
+  }
 }
 void hal_stepperRelease() {}
 
@@ -69,19 +70,13 @@ bool hal_rtcGet(struct tm &out) {               // no DS3231 in the sim: use sys
 }
 bool hal_rtcSet(const struct tm &) { return true; }
 
-void hal_tick(uint32_t nowMs, bool valveOpen, uint8_t motorDuty) {
+void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
   if (lastTickMs == 0) { lastTickMs = nowMs; return; }
   float dt = (nowMs - lastTickMs) / 1000.0f;
   lastTickMs = nowMs;
 
-  // Valve opens: the pockets drop one portion (+/- 6 %) from the hopper into the bowl.
-  // Disc running: it throws what is in the bowl.
-  if (valveOpen && !wasOpen) {
-    float moved = min(hopperGrams, PORTION_GRAMS_NOMINAL * (1.0f + random(-60, 61) / 1000.0f));
-    hopperGrams -= moved; bowlGrams += moved;
-  }
-  wasOpen = valveOpen;
-  if (motorDuty > 0) bowlGrams = max(0.0f, bowlGrams - THROW_G_PER_S * dt);
+  // Shutter open: the tray empties through the four holes onto the disc.
+  if (shutterOpen) trayGrams = max(0.0f, trayGrams - RELEASE_G_PER_S * dt);
 
   // 7 days full-to-empty at idle; motors multiply the drain while running
   float drain = (8.4f - 6.0f) / (7.0f * 86400.0f) * dt * (motorDuty > 0 ? 40 : 1);
@@ -89,7 +84,7 @@ void hal_tick(uint32_t nowMs, bool valveOpen, uint8_t motorDuty) {
 
   while (Serial.available()) {
     switch (Serial.read()) {
-      case 'r': hopperGrams = HOPPER_FULL_GRAMS; Serial.println("[sim] refilled"); break;
+      case 'r': hopperGrams = HOPPER_FULL_GRAMS; Serial.println("[sim] refilled to the mark (now press Refilled on the dashboard)"); break;
       case 'e': hopperGrams = 0;                 Serial.println("[sim] hopper emptied"); break;
       case 'j': jamArmed = true;                 Serial.println("[sim] jam armed for next cycle"); break;
       case 'k': snagArmed = true;                Serial.println("[sim] snag armed: a retry should clear it"); break;
@@ -97,7 +92,6 @@ void hal_tick(uint32_t nowMs, bool valveOpen, uint8_t motorDuty) {
       default: break;
     }
   }
-  if (jamArmed && !valveOpen && motorDuty == 0) { /* cleared by the main sketch after the fault */ }
 }
 
 // The main sketch calls this after reporting a jam so the next cycle can succeed.

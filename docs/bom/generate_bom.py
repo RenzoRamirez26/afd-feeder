@@ -20,8 +20,8 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 OUT = Path(__file__).resolve().parent / "output"
 
 DOC_NO = "AFD-001"
-REV = "C"
-DATE = "2026-12-01"
+REV = "D"
+DATE = "2026-12-02"
 AUTHOR = "Lorenzo"
 TITLE = "Automated Food Dispenser"
 
@@ -29,8 +29,11 @@ REVISIONS = [
     ["A", "2026-09-28", "Initial release: full component list for prototype build", AUTHOR],
     ["B", "2026-11-09", "Model findings: 10 kg load cell; NEMA 17 option for the valve; fixed lower valve plate; "
                 "anti-rotation suspension; two-cell battery with buck regulator", AUTHOR],
-    ["C", DATE, "Second scale (1 kg LC2 + HX711 U7) to weigh each portion; geared NEMA 17 (5.18:1) for the valve; "
-                "UHMW plate liner, anti-pinch flap, one magnet per pocket; rim-gear drive with 608ZZ bearing and dowel axle", AUTHOR],
+    ["C", "2026-12-01", "Second scale (1 kg LC2 + HX711 U7) to weigh each portion; geared NEMA 17 (5.18:1) for "
+                        "the valve", AUTHOR],
+    ["D", DATE, "Rod layout: four closed modules on one fixed hollow rod; feed wheel, weigh tray and shutter servo; "
+                "one load cell (the second scale is dropped), hopper level counted from each refill; battery with "
+                "protection board, fuse and charging port in a sealed bay; all printed parts in resin (Form 3L)", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -52,44 +55,51 @@ SECTIONS = [
     ("2. Motion: scatter disc drive", [
         ["2.1", "DC gear motor", "6 or 12 V to match battery, 100 to 300 RPM, D-shaft; torque > 0.2 N·m", "1", "M1"],
         ["2.2", "Motor driver", "Logic-level MOSFET (IRLZ44N) with flyback diode, or TB6612 board", "1", "D1"],
-        ["2.3", "Ball bearing", "Sealed (2RS), sized to support cylinder OD; supports disc hub", "1-2", "BRG1"],
-        ["2.4", "Thrust washer", "Between disc hub and cylinder shoulder", "1", "TW1"],
+        ["2.3", "Ball bearing", "6805-2RS (25 x 37 x 7 mm), sealed; the spreader's sleeve turns on two of them "
+                                "round the fixed rod", "2", "BRG1-2"],
+        ["2.4", "Disc gears", "Printed, module 1.5: 16-tooth pinion on the motor, 48-tooth gear bonded to the "
+                              "sleeve (3:1)", "1 + 1", "-"],
     ]),
-    ("3. Motion: rotary pocket valve", [
+    ("3. Motion: feed wheel and shutter", [
         ["3.1", "Stepper motor", "NEMA 17 with 5.18:1 planetary gearbox (STEPPERONLINE 17HS15-1684S-PG5 or "
                 "17HS19-1684S-PG5), 8 mm D output shaft; gearbox limit 2 N·m", "1", "M2"],
         ["3.2", "Stepper driver", "TMC2208 StepStick, standalone STEP/DIR, 8 microsteps, set to 0.8 to 1.0 A RMS", "1", "D2"],
-        ["3.3", "Home-position sensor", "A3144 Hall switch + 6 x 3 mm N52 magnets, one per rotor pocket (6 large set, 8 small set)", "1 + 14", "S1"],
-        ["3.4", "Plate liner", "UHMW-PE film tape (e.g. 3M 5423) on the lower valve plate; halves feed drag, resists wear", "1 roll", "-"],
-        ["3.5", "Anti-pinch flap", "Thin TPU or rubber strip at the hopper outlet edge; pushes pellets aside instead of cutting them", "1 per rotor set", "-"],
-        ["3.6", "Rotor bearing and axle", "608ZZ ball bearing (8 x 22 x 7) and 8 x 30 mm steel dowel pin", "1 + 1", "-"],
-        ["3.7", "Drive pinion", "Printed 18-tooth module-1.5 pinion on the gearbox shaft; drives the 125-tooth rim gear (6.94:1)", "1", "-"],
+        ["3.3", "Home-position sensor", "A3144 Hall switch in the top plate + 6 x 3 mm N52 magnets in the wheel", "1 + 8", "S1"],
+        ["3.4", "Wheel gears", "Printed, module 1.5: 36-tooth pinion on the gearbox shaft, 125-tooth rim gear on "
+                               "the feed wheel (3.47:1)", "1 + 1", "-"],
+        ["3.5", "Shutter servo", "MG90S micro servo (metal gear), with a single-arm horn of 18 mm; turns the "
+                                 "shutter 45 degrees through a 54 mm link", "1", "M3"],
+        ["3.6", "Link pivots", "M2 shoulder screws or 3 mm pins at both ends of the shutter link", "2", "-"],
     ]),
     ("4. Power", [
         ["4.1", "Battery", "Two branded 18650 cells (Samsung, LG, Molicel) in series, 7.4 V nominal", "2", "BAT1"],
         ["4.2", "Protection / charge", "2S BMS board + 2S charger (TP4056 is single-cell only)", "1", "U3"],
         ["4.3", "Voltage regulator", "Buck converter 6 to 8.4 V in, 5 V out (logic); 3.3 V from ESP32 board", "1", "U4"],
-        ["4.4", "Power switch", "Panel-mount sealed toggle", "1", "SW1"],
+        ["4.4", "Power switch", "Sealed, panel mount, 12 mm thread; faces sideways below the charging port, under the hood", "1",
+         "SW1"],
         ["4.5", "Fuse holder + fuse", "Inline, sized to motor stall current", "1", "F1"],
+        ["4.6", "Charging port", "DC barrel jack 5.5 x 2.1 mm, panel mount, with a rubber cap; faces sideways under a hood "
+                                 "near the top of the electronics bay. Charge with an 8.4 V (2S) lithium-ion charger", "1", "J6"],
     ]),
     ("5. Sensing", [
-        ["5.1", "Load cell", "Bar type, 10 kg, 4-wire; a full hopper weighs about 5 kg", "1", "LC1"],
-        ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply (hopper scale)", "1", "U5"],
-        ["5.3", "Load cell", "Bar type, 1 kg, 4-wire; under the bowl at the funnel outlet, weighs each portion", "1", "LC2"],
-        ["5.4", "Load cell amplifier", "HX711 module, 3.3 V supply (bowl scale)", "1", "U7"],
+        ["5.1", "Load cell", "Bar type, 1 kg, 4-wire, 80 x 12.7 x 12.7 mm; carries the weigh tray and weighs every "
+                             "round. There is no hopper scale", "1", "LC1"],
+        ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply", "1", "U5"],
     ]),
     ("6. Rigging & suspension", [
-        ["6.1", "Suspension lines", "Three braided nylon lines to separate anchors (resists counter-rotation)", "3", "-"],
-        ["6.2", "Ceiling anchors", "Eye bolts rated 5x assembled mass, with matching wall/ceiling hardware", "3", "-"],
-        ["6.3", "Quick-release links", "Carabiner or quick-link, one per line", "3", "-"],
+        ["6.1", "Suspension line or chain", "From the hanging eye on the rod's top to one anchor; site pending", "1", "-"],
+        ["6.2", "Ceiling anchor", "Eye bolt rated 5x assembled mass, with matching wall/ceiling hardware", "1", "-"],
+        ["6.3", "Quick-release link", "Carabiner or quick-link", "1", "-"],
     ]),
-    ("7. Fasteners & mechanical hardware", [
-        ["7.1", "Heat-set threaded inserts", "M3, for printed bosses", "per design", "-"],
-        ["7.2", "Machine screws", "M3 x 8 / 12 / 16 mm, stainless", "per design", "-"],
-        ["7.3", "Lock nuts", "M3 nylon-insert", "per design", "-"],
-        ["7.4", "Washers", "M3 nylon", "per design", "-"],
-        ["7.5", "Standoffs", "M3 nylon, for PCB and brackets", "per design", "-"],
-        ["7.6", "Threadlocker", "Blue (medium), for screws into metal", "1", "-"],
+    ("7. Fasteners & mechanical hardware (counts from cad/layout/rod_feeder.py)", [
+        ["7.1", "Heat-set threaded inserts", "M3, epoxied into the resin bosses (resin takes no press fit)", "36", "-"],
+        ["7.2", "Socket cap screws M3", "x 6 mm: 6, x 8 mm: 8, x 10 mm: 8, x 12 mm: 8, x 16 mm: 6; stainless", "36", "-"],
+        ["7.3", "Socket cap screws M4", "x 20 mm: 2 (tray to load cell), x 25 mm: 2 (load cell to housing)", "4", "-"],
+        ["7.4", "Screws M2 x 8 mm", "Servo ears to the tray's posts", "2", "-"],
+        ["7.5", "Dowel pins 4 x 35 mm", "Cross pins through the rod's wall, off centre so the bore stays clear: base boss and "
+                                        "metering hub (2)", "3", "-"],
+        ["7.6", "Gasket sheet", "1 mm silicone or EPDM: one frame under each bay lid, one ring under the hopper", "1 sheet", "-"],
+        ["7.7", "Threadlocker", "Blue (medium), for screws into metal", "1", "-"],
     ]),
     ("8. Cabling & connectors", [
         ["8.1", "Hookup wire", "Silicone-insulated, 22 AWG signal / 18 AWG motor", "as needed", "-"],
@@ -104,14 +114,20 @@ SECTIONS = [
         ["9.3", "O-ring or foam strip", "Enclosure lid and hopper lid seals", "as needed", "-"],
         ["9.4", "Conformal coating", "Spray, for PCB humidity resistance", "1", "-"],
     ]),
-    ("10. 3D-printed parts", [
-        ["10.1", "Housing / hopper", "Translucent PETG, 3 mm wall; split for 220 mm bed", "1 set", "-"],
-        ["10.2", "Scatter disc", "PETG, 350 mm, 5 backward-curved vanes; split with alignment pins", "1", "-"],
-        ["10.3", "Funnel", "PETG, four 30 mm outlets at 87.5 mm radius", "1", "-"],
-        ["10.4", "Valve rotor plate", "PETG, 340 mm, four ports about 22 degrees wide", "1", "-"],
-        ["10.5", "Valve lower plate", "PETG, fixed, four 30 mm drops offset 45 degrees from the funnel outlets", "1", "-"],
-        ["10.6", "Central support cylinder", "PETG, static member from suspension to disc bearing", "1", "-"],
-        ["10.7", "Electronics enclosure", "PETG, sealed lid, drain hole, grommet ports", "1", "-"],
+    ("10. 3D-printed parts (resin, Form 3L, build 335 x 200 x 300 mm; all 24 fit)", [
+        ["10.1", "Rod", "25 mm with a 12 mm bore, two lengths with cable holes, plus the hanging eye; the final "
+                        "build uses a metal tube", "3", "-"],
+        ["10.2", "Hopper, lid, fill cap", "191 x 296 mm ring round the rod, 7.0 L to the refill mark, sloped floor "
+                                          "with four 10 degree slots", "3", "-"],
+        ["10.3", "Metering housing", "232 mm, four 46 mm holes with spouts, hub, pinion bay, cable chase", "1", "-"],
+        ["10.4", "Top plate with both bays", "Cable channel, four inlet slots, sealed tubs for the wheel motor "
+                                             "and for the board with the battery above it; hooded port housing; lids", "3", "-"],
+        ["10.5", "Feed wheel and wheel floor", "8 pockets of 3.1 g, 20 mm thick, 125-tooth rim gear; floor with "
+                                               "four outlet slots", "2", "-"],
+        ["10.6", "Weigh tray, shutter, link", "Four funnels on one load cell; shutter ring hung under the tray", "3", "-"],
+        ["10.7", "Spreader", "240 mm disc, hub cone, six curved vanes and the sleeve in one part; sleeve gear", "2", "-"],
+        ["10.8", "Base", "Housing, cover, motor plate", "3", "-"],
+        ["10.9", "Small parts", "Wheel pinion, disc pinion, two spacers on the rod", "4", "-"],
     ]),
     ("11. Tools & consumables (not installed)", [
         ["11.1", "Multimeter", "", "1", "-"],
@@ -123,12 +139,12 @@ SECTIONS = [
 ]
 
 NOTES = """<b>Notes</b><br/>
-1. Rev. B listed a NEMA 17 because the 28BYJ-48 had about half the needed torque. Rev. C fixes the motor as a NEMA 17
-with a 5.18:1 gearbox: the rotor resized for the DSU tanks drags 0.24 to 0.34 N·m of feed, near a plain NEMA 17's limit.<br/>
-2. Item 10.5 (fixed lower plate) is new: metering is by pocket volume, not by timed opening.<br/>
-3. Suspension changed from one rope and swivel to three lines, because a free swivel lets the housing
-counter-rotate when the disc spins.<br/>
-4. A full hopper holds about 5 kg of feed, so the load cell is 10 kg, not 1 to 5 kg.<br/>
+1. The feed wheel keeps the NEMA 17 with a 5.18:1 gearbox from the pocket valve; the wheel is 20 mm thick instead of
+98 mm, so the motor has torque in hand.<br/>
+2. All printed parts are resin on the Form 3L. Resin takes no press fits, so pins and inserts are epoxied.<br/>
+3. The feeder hangs from one eye on the rod's top. Check for twist when the disc spins up before trusting one line.<br/>
+4. The hopper is not weighed. One 1 kg cell weighs each round in the tray, and the hopper level is counted down
+from each refill: always refill to the same mark.<br/>
 5. Add 10 to 15% spare on fasteners and consumables when ordering.
 """
 

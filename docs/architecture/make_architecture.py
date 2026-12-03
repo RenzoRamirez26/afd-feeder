@@ -45,7 +45,7 @@ SANS = "'IBM Plex Sans', 'Segoe UI', Helvetica, Arial, sans-serif"
 DRAWIO_MONO = "Consolas"
 
 TITLE = "Automated Food Dispenser System Architecture"
-SUBTITLE = "Doc No. AFD-002  ·  Rev. A  ·  2026-09-28  ·  Prepared by Lorenzo"
+SUBTITLE = "Doc No. AFD-002  ·  Rev. B  ·  2026-12-02  ·  Prepared by Lorenzo"
 
 # ----------------------------------------------------------------- data --
 
@@ -54,7 +54,7 @@ EXTERNALS = [
     ("ceiling", 55, 20, 190, 50, "Ceiling / stand", "mechanical support"),
     ("phone", 300, 20, 170, 50, "Phone / browser", "user"),
     ("router", 500, 20, 180, 50, "WiFi router", "LAN + internet (NTP)"),
-    ("tank", 660, 580, 240, 44, "Aquarium", "54 in H × 36 in ⌀"),
+    ("tank", 660, 580, 240, 44, "Fish tank", "2,500 gal · about 8 ft across"),
 ]
 
 BOUNDARY = (30, 110, 900, 440)
@@ -62,44 +62,44 @@ BOUNDARY_LABEL = "AFD FEEDER ASSEMBLY — SYSTEM BOUNDARY"
 
 # Subsystem panels: id, x, y, w, h, title, [(dy, text, style)]
 #   style: "n" normal, "b" bold/larger, "m" muted, "s" small muted note
-PANELS = [
+PANELS = [  # Rev. B: the rod layout (cad/layout/rod_feeder.py). Item numbers follow the BOM (AFD-001).
     ("structure", 55, 140, 190, 120, "STRUCTURE & RIGGING", [
-        (42, "6.1–6.4 swivel, rope, anchor", "n"),
-        (58, "10.5 support cylinder", "n"),
-        (74, "10.1 housing", "n"),
-        (98, "static — does not rotate", "s")]),
+        (42, "6.1–6.3 line, anchor, link", "n"),
+        (58, "10.1 fixed hollow rod", "n"),
+        (74, "four modules pinned to it", "n"),
+        (98, "cables run inside the rod", "s")]),
     ("power", 55, 300, 190, 150, "POWER", [
-        (42, "BAT1 battery", "n"),
-        (58, "U3 charge / protect", "n"),
-        (74, "SW1 power switch", "n"),
-        (90, "U4 buck regulator", "n"),
-        (114, "out: 5V/3.3V logic rail,", "s"),
-        (128, "raw-battery motor rail", "s")]),
+        (42, "BAT1 battery, 2 × 18650", "n"),
+        (58, "U3 protection board, fuse", "n"),
+        (74, "SW1 switch, charging port", "n"),
+        (90, "U4 buck regulator, 5 V", "n"),
+        (114, "out: 5 V to ESP32 and servo,", "s"),
+        (128, "battery rail to the motors", "s")]),
     ("control", 330, 220, 230, 150, "CONTROL", [
         (44, "U1 ESP32", "b"),
-        (62, "· feeding scheduler", "m"),
-        (78, "· web server + JSON API", "m"),
-        (94, "· motor / stepper control", "m"),
+        (62, "· feeding schedule, web API", "m"),
+        (78, "· doses each round by weight", "m"),
+        (94, "· counts the hopper down", "m"),
         (118, "U2 RTC (DS3231)", "b"),
         (134, "· keeps time without WiFi", "m")]),
     ("sensing", 330, 410, 230, 100, "SENSING", [
-        (42, "LC1 load cell (under hopper)", "n"),
-        (58, "LC2 load cell (under bowl)", "n"),
-        (74, "U5 / U7 HX711 amplifiers", "n"),
-        (90, "→ fill level % · portion g", "s")]),
+        (42, "LC1 load cell, 1 kg", "n"),
+        (58, "carries the weigh tray", "n"),
+        (74, "U5 HX711 amplifier", "n"),
+        (90, "→ grams in the tray", "s")]),
     ("storage", 660, 140, 240, 80, "STORAGE", [
-        (42, "10.1 hopper (food reservoir)", "n"),
-        (60, "weighed by LC1", "s")]),
+        (42, "10.2 hopper, 7.0 L (3.1 kg)", "n"),
+        (60, "not weighed: counted from each refill", "s")]),
     ("metering", 660, 250, 240, 110, "METERING", [
-        (42, "M2 stepper + D2 driver", "n"),
-        (58, "S1 home sensor", "n"),
-        (74, "10.4 valve / 10.3 funnel", "n"),
-        (96, "→ sets portion size", "s")]),
+        (42, "M2 geared stepper + U6 driver", "n"),
+        (58, "10.5 feed wheel, S1 Hall switch", "n"),
+        (74, "10.6 weigh tray, M3 servo shutter", "n"),
+        (96, "→ releases one 123 g round", "s")]),
     ("scatter", 660, 390, 240, 110, "SCATTER", [
-        (42, "M1 gear motor + D1 driver", "n"),
-        (58, "BRG1 bearing", "n"),
-        (74, "10.2 vaned flinger disc", "n"),
-        (96, "→ throws feed across tank", "s")]),
+        (42, "M1 gear motor + Q1 switch", "n"),
+        (58, "two 6805 bearings", "n"),
+        (74, "10.7 disc, cone, six vanes", "n"),
+        (96, "→ throws feed midway to the wall", "s")]),
 ]
 HUB = "control"  # drawn with an accent border
 
@@ -127,17 +127,17 @@ EDGES = [
 # Line labels: text, x, y (baseline), color key, anchor
 LABELS = [
     ("hangs from", 158, 96, "muted", "start"),
-    ("supports hopper", 290, 174, "muted", "start"),
+    ("carries every module", 290, 174, "muted", "start"),
     ("5V / 3.3V", 262, 352, "power", "start"),
     ("raw battery — motor rail", 330, 529, "power", "start"),
     ("dashboard — HTTP/JSON over WiFi", 380, 96, "fg", "end"),
     ("NTP time sync", 592, 96, "fg", "start"),
-    ("STEP / DIR", 568, 274, "fg", "start"),
+    ("STEP/DIR, servo", 568, 274, "fg", "start"),
     ("home (S1)", 568, 324, "fg", "start"),
     ("PWM", 566, 350, "fg", "start"),
-    ("weights", 452, 395, "fg", "start"),
+    ("tray weight", 452, 395, "fg", "start"),
     ("food", 788, 238, "food", "start"),
-    ("one portion", 788, 378, "food", "start"),
+    ("one round, 123 g", 788, 378, "food", "start"),
     ("scattered feed", 788, 545, "food", "start"),
 ]
 
