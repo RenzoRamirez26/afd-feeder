@@ -71,13 +71,12 @@ PARTS = [
     (27, ("disc_motor",), "Disc motor, geared DC"),
     (28, ("disc_hall",), "Hall switch under the disc gear, and 4 magnets in it"),
     (29, ("base_body",), "Base housing, pinned to the rod"),
-    (30, ("battery_pack",), "Battery: two 18650 cells, on a shelf above the board"),
+    (30, ("battery_pack",), "Battery: two 18650 cells with their own protection, on a shelf above the board"),
     (31, ("charge_port",), "Charging port with a rubber cap, sideways under a hood"),
-    (32, ("power_switch",), "Power switch, below the port"),
-    (33, ("protection_board",), "Battery protection board"),
-    (34, ("regulator",), "Regulator, 5 V, on the controller board"),
-    (35, ("fuse_holder",), "Fuse, in the battery lead"),
-    (36, ("hall_switch",), "Hall switch in the top plate, and 8 magnets in the wheel"),
+    (32, ("power_switch",), "Power switch: sealed toggle, sideways under its own hood"),
+    (33, ("regulator",), "Regulator, 5 V, on the controller board"),
+    (34, ("fuse_holder",), "Fuse, 3 A, in the battery lead"),
+    (35, ("hall_switch",), "Hall switch in the top plate, and 8 magnets in the wheel"),
 ]
 MODULE = {
     "1  Hopper": ("Hopper", (4, 5, 6)),
@@ -374,7 +373,7 @@ def plans(d):
     lead = d["cables"]["cable_hall"]
     ax.plot([q[0] for q in lead], [q[1] for q in lead], color=CABLE, lw=2.0, solid_capstyle="round", zorder=8)
     ax.add_patch(Circle(p(mag_r, c["HALL_DEG"]), 5.5, facecolor="none", edgecolor=CABLE, lw=2.0, zorder=9))
-    tag(ax, p(mag_r + 5.5, c["HALL_DEG"]), (150, 74), "36  Hall switch in the top plate,\nover a magnet at every stop", CABLE)
+    tag(ax, p(mag_r + 5.5, c["HALL_DEG"]), (150, 74), "35  Hall switch in the top plate,\nover a magnet at every stop", CABLE)
     tag(ax, p(mag_r, c["HALL_DEG"] + 135), (-160, 150), "Magnet (8), one on each land")
 
     ax = fig.add_axes([0.335, 0.47, 0.33, 0.40])
@@ -579,7 +578,7 @@ def plans(d):
 
     note((hx + 9, top_z + 1.5), top_z + 8.5, "Hopper floor: closes\nthe groove")
     note((hx + 10, plate_z + 5.5), top_z + 1, "Lead, in a side groove of\nthe cable channel, to the\nelectronics bay", CABLE)
-    note((hx + 1.2, plate_z + 0.75), plate_z + 0.5, "36  Hall switch, flat in a\npocket in the top plate")
+    note((hx + 1.2, plate_z + 0.75), plate_z + 0.5, "35  Hall switch, flat in a\npocket in the top plate")
     note((hx + 2.2, plate_z - 0.35), plate_z - 5.5, "0.7 mm between them")
     note((hx + 1.5, plate_z - 2.2), plate_z - 11.5, "Magnet, 6 x 3 mm, glued in\nthe wheel: one on each of\nits 8 lands")
     ax.text(hx - 12, plate_z + 1.5, "top plate", fontsize=10.5, color=INK, va="center", zorder=9)
@@ -652,18 +651,23 @@ def plans(d):
 
 
 def power(d):
-    """The electronics bay: a cut through the charging port, the bay seen from outside, a view of the hood, the power path."""
-    fig = plt.figure(figsize=(27, 13.4), dpi=140, facecolor=PAPER)
+    """The electronics bay: cuts through the charging port and the switch, the bay from outside, a view, the power path."""
+    fig = plt.figure(figsize=(30, 13.4), dpi=140, facecolor=PAPER)
     c = d["const"]
     b_in, depth = c["HOP_R"] + 0.6, c["BAY_DEPTH"]
     plate_z = c["MET_Z"] + c["MET_H"] - c["PLATE_T"]
     rim, wall_out, face = plate_z + 4 + c["BAY_INSIDE_H"], b_in + depth, b_in + depth - 8.5
     out, hy0, hy1 = c["HOOD"]
+    s_out, sy0, sy1 = c["SWITCH_HOOD"]
+    sw_deep, sw_w, sw_l, sw_bush, sw_lever, _ = c["SWITCH"]
+    bump, switch_y = c["SWITCH_BUMP"], c["SWITCH_Y"]
     port_y, port_z, switch_z, shelf_z = c["PORT_Y"], rim - c["PORT_DROP"], rim - c["SWITCH_DROP"], plate_z + 94
-    low = switch_z - 20
+    low, s_low = port_z - 20, switch_z - sw_l / 2 - 12
+    bat = c["BATTERY"]
     turn = math.radians(-c["BAY_DEG"])  # cables are stored in the feeder's axes; the bay's own are turned by BAY_DEG
     along = lambda q: (q[0] * math.cos(turn) - q[1] * math.sin(turn), q[0] * math.sin(turn) + q[1] * math.cos(turn), q[2])  # noqa: E731
     dark, ghost = GROUPS["Bought parts"], "#7b8794"
+    dashed = dict(facecolor="none", edgecolor=ghost, lw=1.2, ls=(0, (3, 2)), zorder=6)
 
     def tag(ax, xy, to, text, colour=INK):
         left = to[0] < xy[0]
@@ -680,65 +684,86 @@ def power(d):
             zorder=9,
         )
 
-    # 1: a cut through the charging port and the switch, parallel to K-K; only the bay and what is in it
-    in_bay = {
-        "metering_top",
-        "board_bay_lid",
-        "board_bay_gasket",
-        "controller_board",
-        "fuse_holder",
-        "charge_port",
-        "port_cap",
-        "power_switch",
-    }
-    faces = [
-        f
-        for f in d["P"]
-        if (f["label"] in in_bay or f["label"].startswith(("screw_board", "cable_"))) and f["centre"][0] > b_in - 6
-    ]
-    ax = fig.add_axes([0.005, 0.20, 0.40, 0.68])
-    draw_cut(ax, faces)
-    right, left = wall_out + out + 20, b_in - 10
-    frame(
-        ax,
-        (left - 96, right + 122),
-        (plate_z - 16, rim + 22),
-        "Cut through the charging port",
-        f"Parallel to Section K-K, {port_y:.0f} mm to one side, through the port and switch. Parts beside the cut are dashed.",
-    )
-    dashed = dict(facecolor="none", edgecolor=ghost, lw=1.2, ls=(0, (3, 2)), zorder=6)
-    bat = c["BATTERY"]
-    ax.add_patch(Rectangle((b_in + 3.5, shelf_z + 3), bat[0], bat[2], **dashed))  # battery
-    ax.add_patch(Rectangle((b_in + 2.5, shelf_z), depth - 5, 3, **dashed))  # shelf
-    ax.add_patch(Rectangle((b_in + 2.5, plate_z + 62), 3.5, 16, **dashed))  # protection board
-    ax.add_patch(Rectangle((face - 20, plate_z + 30), 20, 51, **dashed))  # ESP32
-    ax.annotate(
-        "", xy=(wall_out + 11, port_z), xytext=(wall_out + 62, port_z), arrowprops=dict(arrowstyle="->", color=CABLE, lw=1.8)
-    )
-    ax.text(b_in - 3, rim + 14, "hopper side", fontsize=10.5, color=ghost, ha="right")
-    ax.text(wall_out + 3, rim + 14, "outside", fontsize=10.5, color=ghost, ha="left")
-    tag(ax, (wall_out - 12, rim + 2.5), (right, rim + 8), "Lid, on its gasket")
-    tag(ax, (wall_out + out - 8, rim - 9.5), (right, rim - 5), "Hood: a sloping roof and two cheeks, open in front and below")
-    tag(ax, (wall_out + 62, port_z), (right + 14, port_z - 9), "the charger's plug goes in sideways, under the roof", CABLE)
-    tag(ax, (wall_out + 6, port_z + 5.5), (right, port_z + 3), "Rubber cap, on a tether: on whenever the charger is off")
-    tag(ax, (wall_out - 6, port_z), (right, port_z - 20), "31  Charging port: DC barrel jack, facing sideways")
-    tag(ax, (wall_out + 4, switch_z), (right, switch_z - 6), "32  Power switch, below the port")
-    ax.add_patch(plt.Polygon([(wall_out, low), (wall_out + out, low), (wall_out + out, rim - 9), (wall_out, rim - 2)], **dashed))
-    tag(ax, (wall_out + out - 6, low), (right, low - 6), "Cheek (dashed, beside the cut): reaches 12 mm below the switch")
-    tag(ax, (face + 1, plate_z + 30), (right, plate_z + 34), "9  Controller board")
-    tag(ax, (face - 10, plate_z + 60), (right, plate_z + 56), "ESP32 on its sockets (dashed)")
-    tag(ax, (b_in + 8.5, shelf_z + 24), (left, shelf_z + 40), "35  Fuse")
-    tag(ax, (b_in + 16, shelf_z + 14), (left, shelf_z + 22), "30  Battery (dashed)")
-    tag(ax, (b_in + 12, shelf_z + 1.5), (left, shelf_z + 7), "Shelf (dashed)")
-    tag(ax, (b_in + 4.2, plate_z + 70), (left, plate_z + 70), "33  Protection board (dashed)")
-    tag(ax, (b_in + 18, plate_z + 100), (left, plate_z + 86), "Cable from the port down\nto the protection board", CABLE)
-    tag(ax, (b_in + 22, plate_z + 93), (left, plate_z + 52), "Cable from the switch\nto the board", CABLE)
+    def bay_cut(box, key, title, note, hood_out):
+        """One cut through the bay parallel to K-K: only the bay and what the cut passes through."""
+        in_bay = {
+            "metering_top",
+            "board_bay_lid",
+            "board_bay_gasket",
+            "controller_board",
+            "fuse_holder",
+            "charge_port",
+            "port_cap",
+            "power_switch",
+        }
+        faces = [
+            f
+            for f in d[key]
+            if (f["label"] in in_bay or f["label"].startswith(("screw_board", "cable_"))) and f["centre"][0] > b_in - 6
+        ]
+        ax = fig.add_axes(box)
+        draw_cut(ax, faces)
+        right, left = wall_out + hood_out + 16, b_in - 10
+        frame(ax, (left - 78, right + 112), (plate_z - 16, rim + 22), title, note)
+        ax.add_patch(Rectangle((b_in + 3.5, shelf_z + 3), bat[0], bat[2], **dashed))  # battery
+        ax.add_patch(Rectangle((b_in + 2.5, shelf_z), depth - 5, 3, **dashed))  # shelf
+        ax.add_patch(Rectangle((face - 20, plate_z + 30), 20, 51, **dashed))  # ESP32
+        ax.text(b_in - 3, rim + 14, "hopper side", fontsize=10.5, color=ghost, ha="right")
+        ax.text(wall_out + 3, rim + 14, "outside", fontsize=10.5, color=ghost, ha="left")
+        tag(ax, (wall_out - 12, rim + 2.5), (right, rim + 13), "Lid, on its gasket")
+        tag(ax, (face + 1, plate_z + 30), (right, plate_z + 26), "9  Controller board")
+        tag(ax, (face - 10, plate_z + 60), (right, plate_z + 42), "ESP32 on its sockets (dashed)")
+        tag(ax, (b_in + 16, shelf_z + 14), (left, rim - 28), "30  Battery (dashed)")
+        tag(ax, (b_in + 12, shelf_z + 1.5), (left, rim - 44), "Shelf (dashed)")
+        return ax, left, right
 
-    # 2: the bay seen from outside, outer wall drawn see-through. +y of the bay is on the right.
-    ax = fig.add_axes([0.41, 0.20, 0.30, 0.68])
+    # 1: a cut through the charging port
+    ax, left, right = bay_cut(
+        [0.003, 0.20, 0.265, 0.68],
+        "P",
+        "Cut through the charging port",
+        f"Parallel to Section K-K, {port_y:.0f} mm to one side. Parts beside the cut are dashed.",
+        out,
+    )
+    plug = dict(arrowstyle="->", color=CABLE, lw=1.8)
+    ax.annotate("", xy=(wall_out + 11, port_z), xytext=(wall_out + out + 12, port_z), arrowprops=plug)
+    tag(ax, (wall_out + out - 8, rim - 9.5), (right, rim - 2), "Hood: a sloping roof and two cheeks,\nopen in front and below")
+    tag(ax, (wall_out + 6, port_z + 5), (right, rim - 18), "Rubber cap, on a tether: on\nwhenever the charger is off")
+    tag(ax, (wall_out - 8, port_z), (right, rim - 34), "31  Charging port: DC barrel\njack, facing sideways")
+    tag(ax, (wall_out + out + 8, port_z), (right, rim - 50), "The charger's plug goes in\nsideways, under the roof", CABLE)
+    ax.add_patch(plt.Polygon([(wall_out, low), (wall_out + out, low), (wall_out + out, rim - 9), (wall_out, rim - 2)], **dashed))
+    tag(ax, (wall_out + out - 6, low), (right, rim - 64), "Cheek (dashed, beside the cut)")
+    tag(ax, (b_in + 8.5, shelf_z + 24), (left, rim - 12), "34  Fuse")
+    tag(ax, (b_in + 19, rim - 6), (left, rim + 6), "Port's lead, to a splice\nby the fuse", CABLE)
+
+    # 2: a cut through the power switch
+    ax, left, right = bay_cut(
+        [0.270, 0.20, 0.275, 0.68],
+        "S",
+        "Cut through the power switch",
+        f"Parallel to Section K-K, {abs(switch_y):.0f} mm to the other side.",
+        s_out,
+    )
+    face_x = wall_out + bump
+    tag(ax, (wall_out + s_out - 8, rim - 9.5), (right, rim - 2), "Hood: longer than the port's,\nto cover the lever")
+    tag(ax, (face_x - 2.5 + sw_bush + sw_lever - 2, switch_z), (right, rim - 17), "Lever: up is on, down is off")
+    tag(ax, (face_x + 1.2, switch_z + 8), (right, rim - 29), "Nut, on a sealing washer")
+    pocket = f"The wall steps out {bump:.0f} mm into a pocket\nthe switch's body fits: it cannot turn"
+    tag(ax, (face_x - 1.2, switch_z - sw_l / 2 - 1.5), (right, rim - 43), pocket)
+    tag(ax, (wall_out - 14, switch_z - 4), (right, rim - 59), "32  Power switch: sealed toggle,\nHoneywell 1TL1-2")
+    ax.add_patch(
+        plt.Polygon([(wall_out, s_low), (wall_out + s_out, s_low), (wall_out + s_out, rim - 9), (wall_out, rim - 2)], **dashed)
+    )
+    tag(ax, (wall_out + s_out - 6, s_low), (right, rim - 73), "Cheek (dashed, beside the cut)")
+    lead_x = face_x - 2.5 - sw_deep - 1.6
+    tag(ax, (lead_x, switch_z + 9), (left, rim - 8), "From the fuse, to the switch's\nscrew terminals", CABLE)
+    tag(ax, (lead_x, switch_z - 12), (left, rim - 60), "From the switch\nto the board", CABLE)
+
+    # 3: the bay seen from outside, outer wall drawn see-through. +y of the bay is on the right.
+    ax = fig.add_axes([0.548, 0.20, 0.245, 0.68])
     frame(
         ax,
-        (-150, 150),
+        (-140, 140),
         (plate_z - 16, rim + 22),
         "The bay from outside",
         "Outer wall, lid and board drawn see-through, with every cable in the bay.",
@@ -750,11 +775,10 @@ def power(d):
     box(-bat[1] / 2, shelf_z + 3, bat[1], bat[2], dark, zorder=3)
     for k in (-1, 1):
         ax.add_patch(
-            Rectangle((k * bat[1] / 4 - 16, shelf_z + 5), 32, bat[2] - 4, facecolor="none", edgecolor=PAPER, lw=0.8, zorder=4)
+            Rectangle((k * bat[1] / 4 - 14, shelf_z + 5), 28, bat[2] - 4, facecolor="none", edgecolor=PAPER, lw=0.8, zorder=4)
         )
-    box(-25, plate_z + 62, 50, 16, dark, zorder=3)
-    box(42, shelf_z + 6, 10, 34, dark, zorder=3)
-    for y0, z0, w, h in ((-50, plate_z + 9, 100, 80), (-14, plate_z + 30, 28, 51), (17.5, plate_z + 60, 17, 12)):
+    box(42, shelf_z + 6, 10, 34, dark, zorder=3)  # fuse holder
+    for y0, z0, w, h in ((-50, plate_z + 9, 100, 80), (-14, plate_z + 30, 28, 51), (17.1, plate_z + 58, 17.8, 17.8)):
         ax.add_patch(Rectangle((y0, z0), w, h, facecolor="none", edgecolor=ghost, lw=1.2, ls=(0, (3, 2)), zorder=5))
     for pts in d["cables"].values():
         run = [along(q) for q in pts]
@@ -762,27 +786,28 @@ def power(d):
         if len(run) > 1:
             ax.plot([q[1] for q in run], [q[2] for q in run], color=CABLE, lw=2.2, solid_capstyle="round", zorder=6)
     hood_fill = dict(facecolor="#bfe3dc", edgecolor=INK, lw=0.8, alpha=0.55, zorder=7)
-    ax.add_patch(Rectangle((hy0, rim - 11.5), hy1 - hy0, 9.5, **hood_fill))  # roof, seen end on
-    for y0 in (hy0, hy1 - 2.5):
-        ax.add_patch(Rectangle((y0, low), 2.5, rim - 11.5 - low, **hood_fill))  # cheeks
-    ax.add_patch(Circle((port_y, port_z), 7.5, facecolor=dark, edgecolor=INK, lw=0.8, zorder=8))
-    ax.add_patch(Circle((port_y, port_z), 6.5, facecolor=GROUPS["Seals"], edgecolor=INK, lw=0.8, zorder=9))
-    ax.add_patch(Circle((port_y, switch_z), 8, facecolor=dark, edgecolor=INK, lw=0.8, zorder=8))
-    ax.add_patch(Circle((port_y, switch_z), 4, facecolor="#7b8794", edgecolor=INK, lw=0.8, zorder=9))
-    tag(ax, (port_y + 4, port_z + 3), (70, port_z + 14), "31  Charging port,\nunder its cap")
-    tag(ax, (port_y + 5, switch_z - 3), (70, switch_z - 4), "32  Switch")
-    tag(ax, (hy0 + 6, rim - 6), (70, rim + 12), "Hood: roof and two cheeks")
-    tag(ax, (47, shelf_z + 8), (70, shelf_z - 10), "35  Fuse")
-    tag(ax, (20, plate_z + 68), (70, plate_z + 66), "33  Protection board")
-    tag(ax, (30, plate_z + 64), (70, plate_z + 48), "34  Regulator, on the board")
-    tag(ax, (44, plate_z + 20), (70, plate_z + 26), "9  Board (dashed),\nnearest to you")
-    tag(ax, (-20, shelf_z + 30), (-70, shelf_z + 36), "30  Battery")
-    tag(ax, (-46.5, shelf_z + 2), (-70, shelf_z + 10), "Battery lead", CABLE)
-    tag(ax, (-10, plate_z + 40), (-70, plate_z + 44), "ESP32 (dashed)")
-    tag(ax, (-44, plate_z + 9.5), (-70, plate_z + 22), "To the load cell and the\nservo, down the chase", CABLE)
-    tag(ax, (0, plate_z + 6), (-70, plate_z - 8), "To both motors, along the channel", CABLE)
+    for y0, y1, bottom in ((hy0, hy1, low), (sy0, sy1, s_low)):
+        ax.add_patch(Rectangle((y0, rim - 11.5), y1 - y0, 9.5, **hood_fill))  # roof, seen end on
+        for edge in (y0, y1 - 2.5):
+            ax.add_patch(Rectangle((edge, bottom), 2.5, rim - 11.5 - bottom, **hood_fill))  # cheeks
+    ax.add_patch(Circle((port_y, port_z), 8.2, facecolor=dark, edgecolor=INK, lw=0.8, zorder=8))
+    ax.add_patch(Circle((port_y, port_z), 5.6, facecolor=GROUPS["Seals"], edgecolor=INK, lw=0.8, zorder=9))
+    box(switch_y - sw_w / 2, switch_z - sw_l / 2, sw_w, sw_l, dark, zorder=8)
+    ax.add_patch(Circle((switch_y, switch_z), 8.5, facecolor=dark, edgecolor=INK, lw=0.8, zorder=9))
+    ax.add_patch(Circle((switch_y, switch_z), 3.0, facecolor="#c8ced6", edgecolor=INK, lw=0.8, zorder=10))
+    tag(ax, (port_y + 4, port_z + 3), (66, port_z + 16), "31  Charging port,\nunder its cap")
+    tag(ax, (hy0 + 6, rim - 6), (66, rim + 14), "Port's hood")
+    tag(ax, (47, shelf_z + 10), (66, shelf_z - 8), "34  Fuse")
+    tag(ax, (30, plate_z + 64), (66, plate_z + 56), "33  Regulator, on the board")
+    tag(ax, (44, plate_z + 20), (66, plate_z + 26), "9  Board (dashed),\nnearest to you")
+    tag(ax, (switch_y - 6, switch_z + 6), (-66, switch_z + 14), "32  Power switch")
+    tag(ax, (sy0 + 6, rim - 6), (-66, rim + 14), "Switch's hood")
+    tag(ax, (-20, shelf_z + 14), (-66, shelf_z - 6), "30  Battery")
+    tag(ax, (-10, plate_z + 40), (-66, plate_z + 44), "ESP32 (dashed)")
+    tag(ax, (-44, plate_z + 9.5), (-66, plate_z + 22), "To the load cell and the\nservo, down the chase", CABLE)
+    tag(ax, (0, plate_z + 6), (-66, plate_z - 8), "To both motors, along the channel", CABLE)
 
-    # 3: looking at the bay's outer face, slightly from below
+    # 4: looking at the bay's outer face, slightly from below
     snap = PRE / "_rod_hood.png"
     display = json.dumps({"mode": "shaded", "hidden": ["rod_feeder/hopper_feed"]})
     subprocess.run(
@@ -793,7 +818,7 @@ def power(d):
             DOC,
             str(snap),
             "--camera",
-            "104:-14",
+            "146:-12",
             "--display",
             display,
             "--width",
@@ -807,15 +832,15 @@ def power(d):
     shot = Image.open(snap).convert("RGB")
     back = shot.getpixel((2, 2))
     shot.putdata([(255, 255, 255) if max(abs(q - b) for q, b in zip(px, back, strict=True)) < 6 else px for px in shot.getdata()])
-    shot = shot.crop((int(shot.width * 0.22), int(shot.height * 0.24), int(shot.width * 0.80), int(shot.height * 0.72)))
-    ax = fig.add_axes([0.725, 0.20, 0.27, 0.68])
+    shot = shot.crop((int(shot.width * 0.06), int(shot.height * 0.24), int(shot.width * 0.78), int(shot.height * 0.72)))
+    ax = fig.add_axes([0.797, 0.20, 0.20, 0.68])
     ax.imshow(shot)
     ax.axis("off")
     ax.set_title("Looking at the bay", fontsize=15, color=INK, fontweight="bold", loc="left", pad=22)
     ax.text(
         0,
         1.0,
-        "The capped port and the switch sit under the hood, near the top of the bay.",
+        "The switch's hood is nearest; the port's is at the far end.",
         transform=ax.transAxes,
         fontsize=10.5,
         color=INK,
@@ -823,40 +848,43 @@ def power(d):
     )
     snap.unlink()
 
-    # 4: the power path
-    ax = fig.add_axes([0.005, 0.01, 0.99, 0.15])
+    # 5: the power path
+    ax = fig.add_axes([0.005, 0.01, 0.99, 0.16])
     ax.set_xlim(0, 100)
-    ax.set_ylim(0, 10)
+    ax.set_ylim(0, 12)
     ax.axis("off")
-    ax.text(0.3, 9.2, "Power path", fontsize=15, color=INK, fontweight="bold", va="center")
+    ax.text(0.3, 11.2, "Power path", fontsize=15, color=INK, fontweight="bold", va="center")
     steps = [
-        (3, "31  Charging port", "8.4 V charger for two\ncells in series (2S)"),
-        (19, "33  Protection board", "stops over-charge, over-discharge\nand short circuit"),
-        (35, "30  Battery", "two 18650 cells in series,\n6.0 to 8.4 V"),
-        (51, "35  Fuse", "sized to the disc motor's\nstall current"),
-        (67, "32  Power switch", "sealed, panel mount"),
-        (83, "9  Controller board", "34 regulator: 5 V for the ESP32;\nbattery voltage to both motors"),
+        (10, "30  Battery", "two 18650 cells in series, 6.0 to 8.4 V,\nwith their own protection board"),
+        (32, "34  Fuse", "3 A, inline in the battery's lead: it protects\nthe lead, the switch, the port and the board"),
+        (54, "32  Power switch", "sealed toggle, sideways under its hood"),
+        (76, "9  Controller board", "33 regulator: 5 V for the ESP32 and the servo;\nbattery voltage to both motors"),
     ]
     for k, (x, name, note) in enumerate(steps):
-        ax.add_patch(Rectangle((x, 3.6), 13, 3.6, facecolor=PAPER, edgecolor=INK, lw=1.1))
-        ax.text(x + 6.5, 5.4, name, fontsize=11.5, color=INK, fontweight="bold", ha="center", va="center")
-        ax.text(x + 6.5, 2.9, note, fontsize=10, color=INK, ha="center", va="top")
+        ax.add_patch(Rectangle((x, 4.4), 14, 3.4, facecolor=PAPER, edgecolor=INK, lw=1.1))
+        ax.text(x + 7, 6.1, name, fontsize=11.5, color=INK, fontweight="bold", ha="center", va="center")
+        ax.text(x + 7, 3.8, note, fontsize=10, color=INK, ha="center", va="top")
         if k:
-            ax.annotate(
-                "",
-                xy=(x - 0.2, 5.4),
-                xytext=(x - 2.8, 5.4),
-                arrowprops=dict(arrowstyle="<->" if k == 2 else "->", color=INK, lw=1.4),
-            )
-    ax.text(35 + 6.5, 8.0, "the battery charges and discharges through the protection board", fontsize=10, color=INK, ha="center")
-    fig.text(
-        0.012, 0.955, "AFD feeder, rod layout: power, and the hooded charging port", fontsize=21, color=INK, fontweight="bold"
+            ax.annotate("", xy=(x - 0.2, 6.1), xytext=(x - 7.8, 6.1), arrowprops=dict(arrowstyle="->", color=INK, lw=1.4))
+    ax.add_patch(Rectangle((43, 8.6), 14, 3.0, facecolor=PAPER, edgecolor=INK, lw=1.1))
+    ax.text(50, 10.1, "31  Charging port", fontsize=11.5, color=INK, fontweight="bold", ha="center", va="center")
+    ax.annotate("", xy=(50, 6.2), xytext=(50, 8.6), arrowprops=dict(arrowstyle="<-", color=INK, lw=1.4))
+    ax.text(
+        58,
+        10.1,
+        "8.4 V charger for two cells in series (2S). It joins between the fuse and the switch,\n"
+        "so the battery charges with the switch off, through the fuse and its own protection board.",
+        fontsize=10,
+        color=INK,
+        va="center",
     )
+    title = "AFD feeder, rod layout: power, the charging port and the switch"
+    fig.text(0.012, 0.955, title, fontsize=21, color=INK, fontweight="bold")
     fig.text(
         0.012,
         0.928,
         "Everything electrical for power is in the sealed electronics bay. The only openings are the charging port and the "
-        "switch, both facing sideways under the hood; the port has a rubber cap.",
+        "switch, each facing sideways under a hood; the port has a rubber cap and the switch's lever is sealed.",
         fontsize=11.5,
         color=INK,
     )

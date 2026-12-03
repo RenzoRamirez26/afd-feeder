@@ -81,7 +81,7 @@ DISC_RPM = 165              # the firmware holds the disc here with a speed loop
 # Dispense state machine timing, in seconds of feeder time. Same order as the firmware: turn the wheel
 # 45 degrees, let the tray settle, weigh it, and repeat until the round's weight is in the tray; then spin
 # the disc up, open the shutter, keep spinning, stop, and check the tray is empty.
-PHASE_S = {"open valve": 0.9, "home": 0.2, "settle tray": 0.7, "weigh tray": 0.2, "spin up": 1.5, "release": 2.5,
+PHASE_S = {"open valve": 0.9, "home": 0.2, "settle tray": 0.7, "weigh tray": 0.2, "spin up": 2.2, "release": 2.5,
            "scatter": 2.5, "spin down": 0.2, "settle end": 2.0, "weigh": 1.0}
 PHASE_NEXT = {"open valve": "home", "home": "settle tray", "settle tray": "weigh tray", "spin up": "release",
               "release": "scatter", "scatter": "spin down", "spin down": "settle end", "settle end": "weigh"}

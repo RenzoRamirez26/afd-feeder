@@ -4,8 +4,8 @@
     python3 hardware/pcb/gen_kicad.py        # writes afd_controller.kicad_* + BOM + SVG preview
 
 The board is a *carrier*: the ESP32 DevKit, the StepStick stepper driver, the HX711
-and DS3231 breakouts and the buck module plug into sockets; the discrete parts
-(reverse-polarity MOSFET, fuse, battery divider, pull-ups, filters, bulk caps,
+and DS3231 breakouts, the disc motor's driver and the 5 V regulator plug into sockets; the discrete
+parts (reverse-polarity MOSFET, battery divider, pull-ups, filters, bulk caps,
 screw terminals) are on the board. Everything is
 through-hole so it can be hand-soldered.
 
@@ -18,8 +18,15 @@ Pololu DRV8874 carrier (item 4035) in a socket: an H-bridge with a current limit
 VREF to GND, with SLEEP at 3.3 V), and a current-sense output read on GPIO 35 through R7/C7. New: J7, a 3-pin header
 for the Hall switch that reads the disc's speed (GPIO 16, pull-up R8, filter C8), GPIO 17 for direction and GPIO 4
 for the driver's sleep pin. R4 now holds the driver's enable low while the ESP32 boots.
-U8'S PIN ORDER AND ROW SPACING ARE NOT CONFIRMED: Pololu gives them only as a picture. Check DRV8874_PINS and the
-"drv8874" footprint against the board in hand before routing.
+
+Rev D (2026-12-03, named power parts):
+- U8's pin order is now Pololu's: read from the carrier's labelled top view, its underside silkscreen and its
+  schematic, and matched by three third-party KiCad footprints. Two rows of seven, 12.7 mm apart (Pololu's drill file).
+- U4 is a Pololu D24V22F5 (item 2858), five pins in one row, in place of the MP1584 module's four corner pads.
+  ITS PIN ORDER ALONG THE ROW IS NOT CONFIRMED (Pololu shows it only in a picture): it is printed on the module, so
+  check REGULATOR_PINS against it before routing.
+- F1 is gone: the fuse is an inline holder in the battery's lead (3 A), which protects the lead, the switch and the
+  charging port as well as the board. The battery pack has its own protection board.
 
 Reference designators follow the BOM (AFD-001) and the architecture diagram (AFD-002):
 U1 ESP32, U2 DS3231, U4 buck, U5 HX711 (weigh tray); the stepper driver is U6. The BOM's
@@ -78,12 +85,17 @@ STEPSTICK_PINS = [  # row A pins 1-8, row B pins 9-16 (A4988 / DRV8825 / TMC2208
 
 # Pololu DRV8874 carrier, item 4035. The nets are right; THE ORDER OF THE PINS IS A PLACEHOLDER (power on one row,
 # logic on the other, as Pololu describes) until it is checked against the board in hand.
+# U8, seen from above (the chip up) with the VM/VIN end to the left: the top row is Pololu's right-hand column and the
+# bottom row its left-hand column. That is the carrier's labelled top view turned a quarter turn, not mirrored.
 DRV8874_PINS = [
-    ("1", "VIN", "VBAT"), ("2", "GND", "GND"), ("3", "VM", None), ("4", "OUT1", "MOTOR_A"),
-    ("5", "OUT2", "MOTOR_B"), ("6", "GND2", "GND"), ("7", "CS", "DRV_CS"),
-    ("8", "EN", "MOTOR_PWM"), ("9", "PH", "MOTOR_DIR"), ("10", "PMODE", "GND"), ("11", "SLEEP", "MOTOR_SLEEP"),
-    ("12", "VREF", "DRV_VREF"), ("13", "IMODE", None), ("14", "FAULT", None),
+    ("1", "VIN", "VBAT"), ("2", "GND", "GND"), ("3", "OUT1", "MOTOR_A"), ("4", "OUT2", "MOTOR_B"),
+    ("5", "IMODE", None), ("6", "FAULT", None), ("7", "CS", "DRV_CS"),
+    ("8", "VM", None), ("9", "GND2", "GND"), ("10", "EN", "MOTOR_PWM"), ("11", "PH", "MOTOR_DIR"),
+    ("12", "PMODE", "GND"), ("13", "SLEEP", "MOTOR_SLEEP"), ("14", "VREF", "DRV_VREF"),
 ]
+
+# U4: the order Pololu's page lists them in. Not confirmed as the order along the row: read the module's silkscreen.
+REGULATOR_PINS = [("1", "PG", None), ("2", "EN", None), ("3", "VIN", "VBAT"), ("4", "GND", "GND"), ("5", "VOUT", "5V")]
 
 PARTS = [
     # ref, value, kind, pins, description
@@ -95,23 +107,19 @@ PARTS = [
      [("1", "32K", None), ("2", "SQW", None), ("3", "SCL", "SCL"), ("4", "SDA", "SDA"),
       ("5", "VCC", "3V3"), ("6", "GND", "GND")],
      "Real-time clock with CR2032 backup; I2C pull-ups are on the module"),
-    ("U4", "MP1584EN buck module (set to 5.0 V)", "buck",
-     [("1", "IN+", "VBAT"), ("2", "IN-", "GND"), ("3", "OUT+", "5V"), ("4", "OUT-", "GND")],
-     "6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"),
+    ("U4", "Pololu D24V22F5 regulator (item 2858)", "regulator", REGULATOR_PINS,
+     "6-8.4 V in, 5 V out (2.5 A) to the DevKit VIN pin and the servo. EN is left open: the module enables itself"),
     ("U5", "HX711 module (MCU side)", "hdr1x4",
      [("1", "GND", "GND"), ("2", "DT", "HX_DT"), ("3", "SCK", "HX_SCK"), ("4", "VCC", "3V3")],
      "Weigh tray scale amplifier (LC1, 1 kg bar cell). Load cell wires (E+ E- A- A+) go to the module's other edge"),
     ("U8", "Pololu DRV8874 carrier (item 4035)", "drv8874", DRV8874_PINS,
      "Disc motor driver: H-bridge, 2.1 A continuous, current limit and current sense. PMODE low = phase/enable mode"),
     ("Q2", "IRF9540N", "to220",
-     [("1", "G", "GND"), ("2", "D", "BAT_F"), ("3", "S", "BAT_P")],
+     [("1", "G", "GND"), ("2", "D", "BAT_RAW"), ("3", "S", "BAT_P")],
      "P-MOSFET reverse-polarity protection (drain to battery, source to load)"),
-    ("F1", "Fuse 3 A (5x20 mm, clips)", "fuse5x20",
-     [("1", "1", "BAT_RAW"), ("2", "2", "BAT_F")],
-     "Battery fuse"),
     ("SW1", "Power switch (SPST)", "hdr1x2",
      [("1", "1", "BAT_P"), ("2", "2", "VBAT")],
-     "Panel switch via 2-pin header, or bridge the header"),
+     "Bridge this header: the panel switch is in the battery's lead, before J1. (Or wire a second switch here)"),
     ("R1", "100k", "res_axial", [("1", "1", "VBAT"), ("2", "2", "VBAT_SENSE")],
      "Battery divider, top"),
     ("R2", "33k", "res_axial", [("1", "1", "VBAT_SENSE"), ("2", "2", "GND")],
@@ -141,7 +149,7 @@ PARTS = [
     ("C5", "100nF", "cap_ceramic", [("1", "1", "HALL"), ("2", "2", "GND")],
      "Hall input filter"),
     ("J1", "Battery 2S (screw 5.08)", "screw2", [("1", "+", "BAT_RAW"), ("2", "-", "GND")],
-     "Two 18650 in series, 6.0-8.4 V, through the pack's BMS"),
+     "Two 18650 in series with their own protection board, 6.0-8.4 V, through the inline 3 A fuse and the panel switch"),
     ("J2", "Disc motor (screw 5.08)", "screw2", [("1", "A", "MOTOR_A"), ("2", "B", "MOTOR_B")],
      "DC gear motor for the spinning disc; the firmware sets its direction"),
     ("J7", "Disc Hall sensor (JST-XH 3)", "hdr1x3",
@@ -186,14 +194,13 @@ def two_row(n_per_row: int, row_gap: float):
 FOOTPRINTS = {
     "esp32": {"pads": two_row(15, 25.4), "outline": (-3, -3, 14 * 2.54 + 3, 25.4 + 3)},
     "stepstick": {"pads": two_row(8, 15.24), "outline": (-2, -2, 7 * 2.54 + 2, 15.24 + 2)},
-    "drv8874": {"pads": two_row(7, 12.7), "outline": (-2, -2, 6 * 2.54 + 2, 12.7 + 2)},  # placeholder: see DRV8874_PINS
+    "drv8874": {"pads": two_row(7, 12.7), "outline": (-2, -2, 6 * 2.54 + 2, 12.7 + 2)},  # Pololu's drill file: 0.1 in pitch, rows 0.5 in apart
     "hdr1x2": {"pads": hdr_pads(2), "outline": (-1.3, -1.3, 1 * 2.54 + 1.3, 1.3)},
     "hdr1x3": {"pads": hdr_pads(3), "outline": (-1.3, -1.3, 2 * 2.54 + 1.3, 1.3)},
     "hdr1x4": {"pads": hdr_pads(4), "outline": (-1.3, -1.3, 3 * 2.54 + 1.3, 1.3)},
     "hdr1x6": {"pads": hdr_pads(6), "outline": (-1.3, -1.3, 5 * 2.54 + 1.3, 1.3)},
-    "buck": {"pads": [(0, 0, 1.0, 1.8, "rect"), (0, 12.0, 1.0, 1.8, "circle"),
-                      (17.0, 0, 1.0, 1.8, "circle"), (17.0, 12.0, 1.0, 1.8, "circle")],
-             "outline": (-2.5, -2.5, 19.5, 14.5)},
+    # five pins along one edge of a 17.8 mm square module, which lies over the board beside them
+    "regulator": {"pads": hdr_pads(5), "outline": (-3.8, -1.3, 14.0, 16.5)},
     "to220": {"pads": [(0, 0, 1.1, 2.0, "rect"), (2.54, 0, 1.1, 2.0, "circle"),
                        (5.08, 0, 1.1, 2.0, "circle")],
               "outline": (-2.6, -3.5, 7.7, 1.5)},
@@ -209,8 +216,6 @@ FOOTPRINTS = {
                     "outline": (-0.5, -1.5, 5.6, 1.5)},
     "screw2": {"pads": [(0, 0, 1.3, 2.6, "rect"), (5.08, 0, 1.3, 2.6, "circle")],
                "outline": (-2.6, -4.0, 7.7, 4.0)},
-    "fuse5x20": {"pads": [(0, 0, 1.3, 2.6, "rect"), (22.0, 0, 1.3, 2.6, "circle")],
-                 "outline": (-3.0, -3.5, 25.0, 3.5)},
 }
 
 # Board outline and placement (mm). Board is 100 x 80, origin top-left at (20, 20).
@@ -230,20 +235,19 @@ PLACE = {  # ref: (x, y, rotation)
     "J4": (96.0, 78.0, 0),
     "R5": (95.0, 84.0, 0),
     "C5": (95.0, 89.0, 0),
-    "J1": (30.0, 88.0, 0),
-    "F1": (44.0, 88.0, 0),
+    "J1": (30.0, 89.5, 0),
     "Q2": (74.0, 88.0, 0),
     "SW1": (86.0, 88.0, 0),
-    "U4": (30.0, 66.0, 0),
+    "U4": (30.0, 65.0, 0),
     "C2": (52.0, 72.0, 0),
-    "C3": (52.0, 80.0, 0),
+    "C3": (52.0, 81.5, 0),
     "R1": (58.0, 66.0, 0),
-    "R2": (58.0, 70.0, 0),
-    "C4": (58.0, 76.0, 0),
+    "R2": (58.0, 71.0, 0),
+    "C4": (58.0, 76.5, 0),
     "U8": (72.0, 64.0, 0),       # Rev C: the disc motor's driver, where the MOSFET stage was
     "R4": (72.0, 81.5, 0),
     "R7": (80.0, 52.5, 0),
-    "R3": (80.0, 56.5, 0),
+    "R3": (80.0, 57.5, 0),
     "J2": (109.0, 30.0, 0),      # Rev C: the base's cable lands in the right-hand column: motor, then its Hall switch
     "J7": (109.0, 39.0, 0),
     "R8": (107.0, 44.0, 0),
@@ -349,9 +353,9 @@ def schematic(nets):
                         f'(effects (font (size 1.27 1.27)) (justify {just})) (uuid "{U()}") '
                         f'(property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {sx:.2f} {sy:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes))))')
     notes = [
-        'AFD controller carrier - Rev C',
-        'Power: J1 2S pack -> F1 3A -> Q2 reverse protection -> SW1 -> VBAT (6.0-8.4 V)',
-        'VBAT feeds U6 VMOT, U8 (DRV8874) -> J2 disc motor, U4 buck -> 5V -> U1 VIN; U1 makes 3V3',
+        'AFD controller carrier - Rev D',
+        'Power: 2S pack (own protection) -> inline 3 A fuse -> panel switch -> J1 -> Q2 reverse protection -> SW1 (bridged) -> VBAT',
+        'VBAT feeds U6 VMOT, U8 (DRV8874) -> J2 disc motor, U4 regulator -> 5V -> U1 VIN; U1 makes 3V3',
         'Stepper driver U6: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
         'Firmware pins: STEP=26 DIR=27 EN=14 PWM=25 HALL=13 HX_DT=32 HX_SCK=33 SERVO=18 VBAT=34 SDA=21 SCL=22',
         'One scale: U5 weighs the tray (LC1, 1 kg). The hopper is counted, not weighed. J6 is the shutter servo: 5 V, signal from GPIO 18 through R6',
@@ -360,7 +364,7 @@ def schematic(nets):
                      for i, t in enumerate(notes))
     return (f'(kicad_sch (version 20231120) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (uuid "{ROOT_UUID}")\n  (paper "A3")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "C") (company "Delaware State University") '
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "D") (company "Delaware State University") '
             f'(comment 1 "Lorenzo Ramirez, Ramon Reyes") (comment 2 "Automated Food Dispenser - Senior Design"))\n'
             f'  (lib_symbols\n' + "\n".join(libs) + '\n  )\n'
             + "\n".join(inst) + "\n" + text + '\n'
@@ -425,11 +429,11 @@ def pcb(nets):
     zone = (f'  (zone (net {nets["GND"]}) (net_name "GND") (layer "B.Cu") (uuid "{U()}") (hatch edge 0.5) '
             f'(connect_pads (clearance 0.4)) (min_thickness 0.25) (filled_areas_thickness no) '
             f'(fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {pts})))')
-    title = (f'  (gr_text "AFD controller  Rev C  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
+    title = (f'  (gr_text "AFD controller  Rev D  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
              f'(effects (font (size 1.5 1.5) (thickness 0.2))))')
     return (f'(kicad_pcb (version 20240108) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (general (thickness 1.6) (legacy_teardrops no))\n  (paper "A4")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "C") (company "Delaware State University"))\n'
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "D") (company "Delaware State University"))\n'
             f'{LAYERS}\n'
             f'  (setup (pad_to_mask_clearance 0.05) (allow_soldermask_bridges_in_footprints no) '
             f'(pcbplotparams (layerselection 0x00010fc_ffffffff) (plot_on_all_layers_selection 0x0000000_00000000) (disableapertmacros no) (usegerberextensions no) (usegerberattributes yes) (usegerberadvancedattributes yes) (creategerberjobfile yes) (dashed_line_dash_ratio 12.0) (dashed_line_gap_ratio 3.0) (svgprecision 4) (plotframeref no) (viasonmask no) (mode 1) (useauxorigin no) (hpglpennumber 1) (hpglpenspeed 20) (hpglpendiameter 15.0) (pdf_front_fp_property_popups yes) (pdf_back_fp_property_popups yes) (dxfpolygonmode no) (dxfimperialunits yes) (dxfusepcbnewfont yes) (psnegative no) (psa4output no) (plotreference yes) (plotvalue yes) (plotfptext yes) (plotinvisibletext no) (sketchpadsonfab no) (subtractmaskfromsilk no) (outputformat 1) (mirror no) (drillshape 1) (scaleselection 1) (outputdirectory "")))\n'
@@ -487,15 +491,15 @@ def preview_svg(nets, path: Path):
             else:
                 out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
             out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev C · 100 × 80 mm · placed, unrouted</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev D · 100 × 80 mm · placed, unrouted</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 
 
 LABELS = {  # short names for the labelled preview
-    "U1": "ESP32 DevKit V1", "U6": "TMC2208", "U2": "DS3231 clock", "U4": "5 V buck",
+    "U1": "ESP32 DevKit V1", "U6": "TMC2208", "U2": "DS3231 clock", "U4": "5 V regulator",
     "U5": "HX711 tray scale", "J6": "servo", "R6": "220R servo", "C6": "470uF", "U8": "DRV8874 disc driver", "Q2": "IRF9540 reverse protect",
-    "F1": "3 A fuse", "SW1": "power switch", "R1": "100k", "R2": "33k",
+    "SW1": "switch header (bridged)", "R1": "100k", "R2": "33k",
     "R3": "10k current limit", "R4": "100k pull-down", "R7": "10k", "R8": "4k7", "C7": "100nF", "C8": "10nF",
     "J7": "disc Hall", "R5": "10k Hall pull-up", "C1": "100uF", "C2": "100uF",
     "C3": "10uF", "C4": "100nF", "C5": "100nF", "J1": "battery 2S", "J2": "disc motor",
@@ -533,7 +537,7 @@ def labeled_svg(path: Path):
             out.append(f'<text x="{cx}" y="{cy}" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">{ref} · {LABELS.get(ref, value)}</text>')
         else:                              # small parts: reference only, see the table
             out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="11" fill="#fff" font-weight="bold">{ref}</text>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev C · 100 × 80 mm · see table for small parts</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev D · 100 × 80 mm · see table for small parts</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 

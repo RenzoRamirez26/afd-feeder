@@ -1,7 +1,8 @@
 """The carrier board and the firmware must agree on every pin.
 
 Rev A of the board had two scale sockets and no servo header while the firmware had moved to one scale and a
-servo. Rev C adds the disc's driver, its current sense and the Hall switch that reads the disc's speed.
+servo. Rev C adds the disc's driver, its current sense and the Hall switch that reads the disc's speed. Rev D gives
+the driver's socket Pololu's pin order and takes the fuse off the board.
 These tests read the board generator, the generated KiCad board and config.h, and fail if they drift apart.
 """
 
@@ -103,6 +104,34 @@ def test_the_disc_driver_limits_current_and_reports_it():
     assert [net for _, _, net in parts["R8"][1]] == ["3V3", "DISC_TACH"], "the Hall switch is open-collector"
 
 
+def test_the_driver_socket_follows_pololus_pin_order():
+    """Pololu's labelled top view of the DRV8874 carrier (item 4035), power end up: the left column reads VM, GND,
+    EN/IN1, PH/IN2, PMODE, SLEEP, VREF and the right column VIN, GND, OUT1, OUT2, IMODE, FAULT, CS. The footprint is
+    that view turned a quarter turn (power end to the left), so the right column is its top row. A wrong order here
+    puts battery volts on a logic pin."""
+    gen = generator()
+    names = [name for _, name, _ in gen.DRV8874_PINS]
+    assert names[:7] == ["VIN", "GND", "OUT1", "OUT2", "IMODE", "FAULT", "CS"], "top row: Pololu's right-hand column"
+    assert names[7:] == ["VM", "GND2", "EN", "PH", "PMODE", "SLEEP", "VREF"], "bottom row: Pololu's left-hand column"
+    pads = gen.FOOTPRINTS["drv8874"]["pads"]
+    assert len(pads) == 14 and {round(y, 2) for _, y, *_ in pads} == {0.0, 12.7}, "two rows of seven, 0.5 in apart"
+    assert [round(x, 2) for x, y, *_ in pads if y == 0] == [round(2.54 * k, 2) for k in range(7)], "0.1 in pitch"
+    nets = {name: net for _, name, net in gen.DRV8874_PINS}
+    assert nets["VIN"] == "VBAT" and nets["VM"] is None, "feed VIN; VM is the carrier's own reverse-protected output"
+    assert nets["GND"] == nets["GND2"] == "GND" and nets["FAULT"] is None and nets["IMODE"] is None
+
+
+def test_the_fuse_is_in_the_battery_lead_and_the_regulator_is_the_pololu_one():
+    gen = generator()
+    parts = {ref: (value, pins) for ref, value, _, pins, _ in gen.PARTS}
+    assert "F1" not in parts, "the fuse is an inline holder at the battery, which also protects the switch and the port"
+    nets = {net for _, (_, pins) in parts.items() for _, _, net in pins}
+    assert "BAT_F" not in nets
+    assert [net for _, _, net in parts["J1"][1]] == ["BAT_RAW", "GND"] and parts["Q2"][1][1][2] == "BAT_RAW"
+    assert "D24V22F5" in parts["U4"][0]
+    assert {name: net for _, name, net in parts["U4"][1]} == {"PG": None, "EN": None, "VIN": "VBAT", "GND": "GND", "VOUT": "5V"}
+
+
 def test_the_generated_board_matches_its_generator():
     """The committed .kicad_pcb must be the generator's output: every pad of every part on its net."""
     gen = generator()
@@ -116,4 +145,4 @@ def test_the_generated_board_matches_its_generator():
             seen[ref] = {num: net or None for num, net in pads}
     want = {ref: {num: net for num, _, net in pins} for ref, _, _, pins, _ in gen.PARTS}
     assert seen == want
-    assert '(rev "C")' in text and "HX2_" not in text and "Q1_GATE" not in text
+    assert '(rev "D")' in text and "HX2_" not in text and "Q1_GATE" not in text and "BAT_F" not in text

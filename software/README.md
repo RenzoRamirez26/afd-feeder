@@ -81,11 +81,17 @@ alone with the bench tests in the project plan. Calibration values to replace:
 
 - `SCALE_FACTOR` in `hal_real.cpp`: counts per gram from a known mass.
 - `DISC_RPM` and `MOTOR_RUN_MS` in `config.h`: from the throw test. The firmware measures the disc with a Hall
-  switch and holds `DISC_RPM`; it opens the shutter only once the disc is within 10 % of it.
-- `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET`, `DISC_BOOST_VOLTS`: the model's figures for the motor and bearings
-  (`docs/model/RESULTS.md`, section 6). Replace them with a bench run: note the duty that holds two speeds.
-  `DISC_KP`, `DISC_KI`: tune so the speed recovers within about half a second of a round leaving.
-- `MOTOR_JAM_AMPS`: just under the driver's current limit. Check it against a stalled disc.
+  switch (`tach.h`) and holds `DISC_RPM`; it opens the shutter only once the reading has stayed within 5 % of it for
+  0.3 s (`DISC_RPM_BAND`, `DISC_SETTLE_MS`).
+- `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET`, `DISC_BOOST_VOLTS`, `DISC_BOOST_MS`: the model's figures for the motor,
+  the bearings and the feed (`docs/model/RESULTS.md`, section 6). Replace the first two with a bench run: hold two
+  fixed duties and note the speed each gives. `DISC_KP`, `DISC_KI`: set at 7.4 V; the loop scales them with the
+  battery. The loop does not trim until the Hall switch reads and does not integrate while the speed ramps: an
+  earlier version did both and overshot by 40 RPM.
+- `DISC_TACH_INTERVALS`: 1 reads the speed from the newest gap between pulses. Use 2 if the reading ripples.
+- `MOTOR_JAM_AMPS`, `MOTOR_JAM_MS`: a jam is the motor at its current limit with no pulse from the Hall switch for
+  that long. Check it against a stalled disc.
+- `make firmware-test` runs all of this on a PC with simulated hardware (`tests/firmware/`).
 - `DISC_FORWARD`: 1 runs the vanes leading. Set it to 0 to compare trailing vanes.
 - `STEPS_PER_INDEX`: 512 assumes four pockets at 90 degrees.
 - `BATTERY_DIVIDER` and the ADC calibration in `hal_batteryVolts()`.

@@ -59,7 +59,7 @@ def cad_constants(path):
 
 def firmware_constants(path):
     out = {}
-    for name, value in re.findall(r"#define\s+(\w+)\s+(-?[\d.]+)[fLl]*\b", Path(path).read_text()):
+    for name, value in re.findall(r"#define\s+(\w+)\s+(-?[\d.]+)[fFuUlL]*\b", Path(path).read_text()):
         out[name] = float(value)
     return out
 
@@ -108,7 +108,7 @@ INPUTS = {
         0.05,
         "N·m",
         "ASSUMPTION",
-        "two 6805-2RS bearings with contact seals; 0.02 to 0.10 tried. Measure with a spring scale",
+        "two 6805-2RS bearings with contact seals; 0.01 to 0.15 tried. Measure with a string and weights",
     ),
     "vane_drag_cd": (1.5, "", "ASSUMPTION", "air drag coefficient of a vane"),
     "battery_low": (FW["BATTERY_LOW_VOLTS"], "V", "firmware", "dispensing locks out below this"),
@@ -433,8 +433,12 @@ def spinup_torque(rpm):
 RPM = 2 * math.pi / 60
 
 
-WIDE_MOUTH = 0.044  # m: the funnel mouths before they were narrowed to slow the release
-DRAGS = {"low": 0.02, "mid": 0.05, "high": 0.10}  # bearing seal drag, N m: the range tried
+WIDE_MOUTH = 0.044  # m: the funnel mouths the design started with, before they were narrowed to slow the release
+LINER_MOUTH = CAD["LINER_D"] / 1000  # m: the mouths with the optional liners dropped in
+DRAGS = {"low": 0.01, "mid": 0.05, "high": 0.10}  # bearing seal drag, N m: the range tried. SKF's formula for two
+# 61805-2RS1 gives about 0.09 to 0.10; measurements of similar sealed bearings at low speed run from 0.003 to 0.05
+STIFF_DRAG = 0.15  # N m: stiffer than the range, to show what the firmware does then
+EVEN_N = 60000  # pellets for the evenness figures: with 3,000 the thinnest direction scattered by 8 points either way
 
 
 def motor():
@@ -679,15 +683,20 @@ def results():
     x, y, rad = ring(r.rpm_run, n=3000, seed=1)
     r.band = np.percentile(rad, [10, 50, 90])
     r.farthest = float(rad.max())
+    x, y, _ = ring(r.rpm_run, n=EVEN_N, seed=1)
     r.share, r.thinnest = share_of_circle(x, y), thinnest_direction(x, y)
-    drawn, P.drop_d = P.drop_d, WIDE_MOUTH  # the same ring through the wider mouths the design had before
-    r.thinnest_wide = thinnest_direction(*ring(r.rpm_run, n=3000, seed=1)[:2])
+    drawn = P.drop_d  # the same ring through the wider mouths the design started with, and through the liners
+    r.thinnest_other = {}
+    for mouth in (WIDE_MOUTH, LINER_MOUTH):
+        P.drop_d = mouth
+        r.thinnest_other[mouth] = thinnest_direction(*ring(r.rpm_run, n=EVEN_N, seed=1)[:2])
     P.drop_d = drawn
+    r.thinnest_wide = r.thinnest_other[WIDE_MOUTH]
     r.lean = {}  # the vanes as drawn, and the other way, each at the speed that lands its feed midway
     lags = (P.vane_lag_deg, -P.vane_lag_deg) if P.vane_lag_deg else (0.0,)
     for lag in lags:
         rpm = rpm_for_radius(lag_deg=lag)
-        x, y, rad = ring(rpm, n=3000, seed=1, lag_deg=lag)
+        x, y, rad = ring(rpm, n=EVEN_N, seed=1, lag_deg=lag)
         name = lean_name(lag) + (" (as drawn)" if lag == P.vane_lag_deg else " (the other way)")
         r.lean[name] = dict(lag=lag, rpm=rpm, share=share_of_circle(x, y), thinnest=thinnest_direction(x, y))
     r.sway_round = max_sway_deg(P.round_grams + P.tray_tare_g, P.weigh_error_g)
@@ -734,12 +743,14 @@ def write_report(r):
         f"2. **The feed lands in {'a full ring' if now['share'] > 0.99 else 'a ring, thinner in places'}.** "
         f"Feed drops at four fixed points. With the vanes {names[0]}, each "
         f"point's feed is spread over more than a quarter turn, so the four overlap: {now['share'] * 100:.0f} % of the "
-        f"directions round the feeder get feed, and the thinnest direction gets {now['thinnest'] * 100:.0f} % of an "
-        f"even share. The band is {r.band[0]:.2f} to {r.band[2]:.2f} m out, and the farthest pellet lands "
-        f"{(P.tank_radius - r.farthest) * 100:.0f} cm short of the wall. The funnel mouths are "
-        f"{P.drop_d * 1000:.0f} mm so that a round leaves slowly enough for the motor (item 12); wider mouths spread "
-        f"each drop point's feed more evenly ({WIDE_MOUTH * 1000:.0f} mm gave {r.thinnest_wide * 100:.0f} % "
-        "in the thinnest direction).\n"
+        f"directions round the feeder get at least half an even share, and the thinnest direction gets "
+        f"{now['thinnest'] * 100:.0f} %. The band is {r.band[0]:.2f} to {r.band[2]:.2f} m out, and the farthest pellet "
+        f"lands {(P.tank_radius - r.farthest) * 100:.0f} cm short of the wall. The funnel mouths are "
+        f"{P.drop_d * 1000:.0f} mm: narrow enough that a round leaves slowly enough for the motor (item 12), wide "
+        f"enough that no direction gets less than half a share. Mouth size trades the two: "
+        f"{WIDE_MOUTH * 1000:.0f} mm mouths give {r.thinnest_wide * 100:.0f} % in the thinnest direction, the optional "
+        f"{LINER_MOUTH * 1000:.0f} mm liners {r.thinnest_other[LINER_MOUTH] * 100:.0f} %. These figures are from "
+        f"{EVEN_N:,} simulated pellets.\n"
     )
     if len(names) > 1:
         w(
@@ -811,23 +822,28 @@ def write_report(r):
     )
 
     drv = r.drive
-    slowest = max(r.release_s[x] for x in SIZES)
     w(
         f"12. **The disc must be driven while a round leaves.** One round carries off {r.momentum_share * 100:.0f} % of "
         f"the angular momentum the disc holds at {r.rpm_run:.0f} RPM. Through {P.drop_d * 1000:.0f} mm mouths it "
-        f"leaves in {min(r.release_s.values()):.1f} to {slowest:.1f} s, and for that time the motor must give about "
-        f"{drv.feed_torque * 1000:.0f} mN·m more than the {P.seal_drag * 1000:.0f} mN·m the bearings take. Through the "
-        f"earlier 44 mm mouths it left in about 0.1 s, faster than any motor this size can answer.\n"
+        f"leaves in {drv.release_fast:.2f} s (0.5 mm feed, the fastest) to {drv.release:.2f} s (3 mm pellets), and for "
+        f"that time the motor must give about {drv.feed_torque * 1000:.0f} mN·m more than the "
+        f"{P.seal_drag * 1000:.0f} mN·m the bearings take. The driver's current limit allows "
+        f"{drv.stall_torque * 1000:.0f} mN·m in all, so the disc still slows while a round leaves. Through the first "
+        "44 mm mouths a round left in about 0.1 s, faster than any motor this size can answer.\n"
     )
     w(
         "13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a "
-        f"fixed duty gives: from {drv.fixed_rpm[0]:.0f} to {drv.fixed_rpm[1]:.0f} RPM with no feed, which lands a pellet "
-        f"{drv.fixed_land[0]:.2f} to {drv.fixed_land[1]:.2f} m out. With the Hall switch and the firmware's loop, the "
-        f"middle 80 % of a round lands {drv.loop_land[0]:.2f} to {drv.loop_land[1]:.2f} m out across the same range "
-        f"(target {P.r_target:.2f} m), and {drv.boost_land[0]:.2f} to {drv.boost_land[1]:.2f} m at best with the boost the "
-        f"firmware adds when it opens the shutter. Holding {r.rpm_run:.0f} RPM takes {r.hold['low'][1]:.2f} to "
-        f"{r.hold['high'][1]:.2f} A; a jammed disc would draw {P.battery_full / motor()[0]:.1f} A, which the driver "
-        f"limits to {P.current_limit:.2f} A. Details in section 6.\n"
+        f"fixed duty gives: from {drv.fixed_rpm[0]:.0f} to {drv.fixed_rpm[1]:.0f} RPM with no feed, and with a round "
+        f"leaving, its middle 80 % lands anywhere from {drv.fixed_round_land[0]:.2f} to {drv.fixed_round_land[1]:.2f} m "
+        f"out. The firmware reads the disc's speed from a Hall switch, holds it, and adds a boost when it opens the "
+        f"shutter: the middle 80 % of a round then lands {drv.boost_land[0]:.2f} to {drv.boost_land[1]:.2f} m out "
+        f"(target {P.r_target:.2f} m) across battery volts, bearing drag from {DRAGS['low'] * 1000:.0f} to "
+        f"{DRAGS['high'] * 1000:.0f} mN·m and every feed size; the disc dips to {drv.boost_low[0]:.0f} RPM at worst. "
+        f"While spinning up it peaks at {drv.peak_rpm:.0f} RPM at most, and the shutter opens "
+        f"{drv.open_s[0]:.1f} to {drv.open_s[1]:.1f} s after the motor starts, once the reading has stayed within "
+        f"{FW['DISC_RPM_BAND'] * 100:.0f} % of the set speed for {FW['DISC_SETTLE_MS'] / 1000:.1f} s. "
+        f"Holding {r.rpm_run:.0f} RPM takes {r.hold['low'][1]:.2f} to {r.hold['high'][1]:.2f} A; a jammed disc would draw "
+        f"{P.battery_full / motor()[0]:.1f} A, which the driver limits to {P.current_limit:.2f} A. Details in section 6.\n"
     )
 
     w("## Measure these first\n")
@@ -921,7 +937,13 @@ def write_report(r):
         w(f"| {name}, {DRAGS[name] * 1000:.0f} mN·m | {volts:.2f} V | {amps:.2f} A | {duties} |")
     tops = ", ".join(f"{rpm:.0f} RPM at {v:.1f} V" for v, rpm in r.top_rpm.items())
     w(f"\nFastest the disc turns at full duty with mid drag: {tops}.\n")
-    w("One round, simulated at the four corners of battery (low, full) and drag (low, high):\n")
+    w(
+        f"One round, simulated at the four corners of battery ({P.battery_low} and {P.battery_full} V) and bearing drag "
+        f"({DRAGS['low'] * 1000:.0f} and {DRAGS['high'] * 1000:.0f} mN·m). A round leaves over {drv.release_fast:.2f} s "
+        f"(0.5 mm feed) to {drv.release:.2f} s (3 mm pellets) through the mouths as drawn; 0.10 s is the first 44 mm "
+        "mouths and 2.50 s a slow release, for comparison. The two loop rows follow `afd_firmware.ino` step for step, "
+        "with the speed read from Hall pulses as `tach.h` reads them.\n"
+    )
     w("| Round leaves over | Control | Lowest speed | Middle 80 % of the round lands | Peak current |")
     w("|---|---|---|---|---|")
     for row in drv.table:
@@ -929,11 +951,31 @@ def write_report(r):
             f"| {row['release']:.2f} s | {row['label']} | {row['low'][0]:.0f} to {row['low'][1]:.0f} RPM | "
             f"{row['land'][0]:.2f} to {row['land'][1]:.2f} m | {row['amps']:.2f} A |"
         )
+    assert not drv.cancelled, f"the firmware cancelled a round inside the range it is built for: {drv.cancelled}"
     w(
-        "\nThe boost row assumes the firmware knows exactly when and how fast the feed leaves, which it will not: "
-        "treat it as the best case. `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are "
-        f"this model's numbers ({drv.volts_per_rpm:.4f} V per RPM, {drv.volts_offset:.2f} V, {drv.boost_volts:.2f} V); "
-        "`tests/test_feed_model.py` fails if they drift apart.\n"
+        "\n`DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are this model's numbers "
+        f"({drv.volts_per_rpm:.4f} V per RPM, {drv.volts_offset:.2f} V, {drv.boost_volts:.2f} V, the last sized on the "
+        f"{P.pellet_d * 1000:.0f} mm pellet); `tests/test_feed_model.py` fails if they drift apart.\n"
+    )
+    w("What the firmware does when an estimate is wrong:\n")
+    stiff = ", ".join(f"{d * 1000:.0f}" for d in drv.drag_ok) or "none of the values tried"
+    w(
+        f"- **Stiffer bearings.** The current limit gives {drv.stall_torque * 1000:.0f} mN·m at the disc. At "
+        f"{STIFF_DRAG * 1000:.0f} mN·m of drag a round still goes out, but the motor has little left for the feed: the "
+        f"middle 80 % lands {drv.stiff_land[0]:.2f} to {drv.stiff_land[1]:.2f} m out. With R3 changed from 10 kΩ to "
+        f"22 kΩ (limit {drv.high_limit:.1f} A) it lands {drv.stiff_land_high[0]:.2f} to {drv.stiff_land_high[1]:.2f} m "
+        f"out; that also calls for the 5 A fuse. Rounds still go out at (mN·m): {stiff}; beyond that the disc does not "
+        "start and the firmware reports a jam. Measure the drag before choosing."
+    )
+    w(
+        f"- **A heavier disc.** The motor's rotor is not counted. Taking it as a second disc's worth of inertia, "
+        f"{'every round still goes out' if drv.heavy_ok else 'SOME ROUNDS ARE CANCELLED'}, landing "
+        f"{drv.heavy_land[0]:.2f} to {drv.heavy_land[1]:.2f} m out. More inertia helps."
+    )
+    w(
+        f"- **No pulse from the Hall switch.** The round "
+        f"{'still goes out' if drv.dead_ok else 'IS CANCELLED'} at the model's duty, with a warning: it lands "
+        f"{drv.dead_land[0]:.2f} to {drv.dead_land[1]:.2f} m out, as a fixed duty does.\n"
     )
 
     w("## Inputs\n")

@@ -22,7 +22,7 @@
 The rod is fixed and hollow and carries everything; the feeder hangs from its top. For the prototype the rod is
 resin, in two lengths joined inside the metering hub; the final build uses a metal tube.
 
-POWER is the battery in the electronics bay, with its protection board, fuse and switch; the 5 V regulator is on the
+POWER is the battery in the electronics bay (it has its own protection board), with its fuse and switch; the 5 V regulator is on the
 controller board. The charging port (with a rubber cap) and the switch sit near the top of the bay's outer wall,
 facing sideways under a hood. No cable enters from outside. CABLES run inside the rod: from the
 electronics bay along a channel cut in the top plate (the hopper's floor closes it), through a cross hole into the
@@ -49,7 +49,7 @@ from cad import model
 
 # ---- numbers the layout hangs on --------------------------------------------------------------------------------
 PELLET_MIN, PELLET_MAX = 0.5, 3.0  # the design range: fry crumble to a 3 mm pellet (the feed in use is about 1.5 to 2 mm)
-FLOOR_HOLE_D = 30.0  # the four holes in the housing floor, wider than the shutter's so falling feed never meets their edge
+FLOOR_HOLE_D = 34.0  # the four holes in the housing floor, wider than the shutter's so falling feed never meets their edge
 GAPS = {  # every gap feed can reach, mm
     "wheel to its floor": 0.3,
     "wheel to the top plate": 0.3,  # at the rims round the inlet slots; 0.7 everywhere else
@@ -65,12 +65,13 @@ GAP_PAIRS = {  # the two parts each gap lies between, measured on the built soli
     "funnel mouths to the shutter": ("funnels", "shutter"),  # the funnels alone: the tray's hangers carry the shutter
     "shutter to the collars under it": ("shutter", "metering_body"),
 }
-# Funnel mouths: 8 widths of the largest pellet, and small on purpose. One round carries off as much angular momentum
-# as the whole disc holds, so it must leave over about 0.7 s, not 0.1 s, for the motor to keep the disc turning
-# (docs/model/disc_drive.py).
-PORT_D, PORT_R = 24.0, 66.0  # centre 55 % of the disc radius
+# Funnel mouths: 9 widths of the largest pellet, and small on purpose. One round carries off as much angular momentum
+# as the whole disc holds, so it must leave over 0.3 to 0.4 s, not 0.1 s, for the motor to keep the disc turning
+# (docs/model/disc_drive.py). Narrower mouths slow it further but leave the ring of feed thinner in places.
+PORT_D, PORT_R = 28.0, 66.0  # funnel mouths: centre 55 % of the disc radius. A drop-in liner makes them LINER_D
+LINER_D, LINER_WALL, LINER_PLAY = 24.0, 2.0, 0.15  # the optional liner: its mouth, its wall, its play in the straight wall
 FUNNEL_DEG = 40.0  # each funnel's wall rises at this slope from its mouth, then stands straight up to the deck
-SHUTTER_R = 84.0  # the shutter's outer edge: 5 mm of ring outside its holes
+SHUTTER_R = 84.0  # the shutter's outer edge: 3 mm of ring outside its holes, so 28 mm is the widest mouth it takes
 SLOT_DEG, SLOT_R0, SLOT_R1 = 10.0, 58.0, 88.0  # slots above the tray: hopper outlets, wheel pockets, wheel outlets
 SEAL_DEG = 3.0  # land a pocket must overlap on each side while it passes from inlet to outlet
 PORTION_G = 123.0  # one round of a feeding
@@ -116,20 +117,30 @@ LIGHT_IN, LIGHT_LAND, LIGHT_WALL = (
 )  # recesses: radii inside the pockets, radii in the lands, wall to a pocket
 RIM_T, PINION_T = 125, 36  # wheel's rim gear and the motor's pinion
 TRAY_H, FUNNEL_TOP_D = 30.0, 80.0
-# Wheel motor: STEPPERONLINE 17HS19-1684S-PG5. Lengths from its listing; the face (four M3 on a 28 mm circle, 22 mm
-# boss) is the 36 mm planetary family's, to check on the part: knock-outs at 45 deg cover the other way round.
+# Wheel motor: STEPPERONLINE 17HS19-1684S-PG5, from its datasheet drawing (a reseller's copy): four M3 on a 28 mm
+# circle, on the motor's diagonals; 22 mm boss; the shaft's 20 mm is measured from the gearbox face. Between the M3
+# holes, on the same circle, sit the heads of the gearbox's own four screws: the plate has a relief for each.
 GEARBOX = (36.0, 27.3, 22.0, 2.0, 8.0, 20.0, 28.0)  # diameter, length; boss diameter, height; shaft diameter, length; hole circle
-SERVO = (12.1, 22.5, 26.7)  # FEETECH FS90MG: width, length, height with its output shaft (spline: 21 teeth)
-CELL_HOLES = (5.0, 15.0, 20.0)  # bar load cells: first hole this far from each end; the second 10 or 15 further on
+GEARBOX_PLATE = 4.0  # the last of the gearbox's length, at the motor, is a plate as wide as the motor (scaled off the drawing)
+SERVO = (12.1, 22.5, 26.7)  # FEETECH FS90MG: width, length, height with its output shaft (spline: 20 or 21 teeth by batch)
+CELL_HOLES = (5.0, 15.0, 20.0)  # Adafruit 4540: holes 5 and 20 mm from each end (M4 pair at one end, M5 at the other)
 CELL = (80.0, 12.7, 12.7)  # 1 kg bar load cell
 HALL_AT = (68.0, 5.7)  # the Hall switch, along the bay's axes: out from the rod, and to one side of the cable channel
 MAGNET = (6.0, 3.0)  # N52 disc magnets in the wheel's top face, one on each land between pockets
-BATTERY = (21.0, 77.0, 41.0)  # holder for two 18650 cells in series (7.4 V): thick, long, tall
+BATTERY = (21.0, 67.0, 37.0)  # Tenergy AT31004: two 18650 cells in series with their own protection board; thick, long, tall
 BAY_INSIDE_H = 138.0  # electronics bay: the board (80 tall) with the battery on a shelf above it
 BAY_DEPTH = 40.0  # ... and deep enough for the ESP32, which stands 20 mm off the board on its sockets
-PORT_Y, PORT_DROP, SWITCH_DROP = 45.0, 17.0, 38.0  # charging port and switch: one above the other in the bay's outer
-# wall, facing sideways, at the end of the bay beside the battery; heights are measured down from the bay's rim
-HOOD = (32.0, 29.5, 56.0)  # the hood over them: how far it sticks out, and where its two cheeks stand across the bay
+# Charging port and power switch: in the bay's outer wall, facing sideways, one at each end of the bay beyond the
+# battery's ends; heights are measured down from the bay's rim. Each has a hood.
+PORT_Y, PORT_DROP = 45.0, 17.0
+SWITCH_Y, SWITCH_DROP = -44.0, 28.0
+HOOD = (32.0, 29.5, 56.0)  # the port's hood: how far it sticks out, and where its two cheeks stand across the bay
+SWITCH_HOOD = (40.0, -56.0, -29.5)  # the switch's hood: longer, to cover the toggle's lever
+JACK = (8.1, 11.0, 20.8, 16.5)  # Switchcraft 721AU: panel hole; body diameter, length behind the panel; nut across corners
+# Honeywell 1TL1-2 (MS24523-22) sealed toggle. Sizes pieced together from distributors' listings, not a drawing:
+SWITCH = (33.5, 15.7, 28.4, 12.5, 17.45, 12.3)  # behind the panel with its screw terminals; width; length along the
+# lever's throw; bushing length; lever beyond the bushing; panel hole (15/32 in bushing)
+SWITCH_BUMP = 6.0  # the wall steps out this far round the switch, so its body clears the bay's inner wall
 BAY_DEG, MOTOR_DEG = 22.5, 202.5  # electronics bay and motor bay; the cable channel runs straight between them
 HALL_DEG = BAY_DEG + math.degrees(math.atan2(HALL_AT[1], HALL_AT[0]))  # ... so a magnet sits here whenever the wheel is at rest
 E_BODY = (65, 110, 155, 250, 295, 335)  # screws: top plate to housing
@@ -245,6 +256,26 @@ def funnel(z0, grow=0.0, upto=None):
     return shape if upto is None else shape & cyl(r1 + grow + 1, upto, z0)
 
 
+def mouth_liner(z0, grow=0.0):
+    """An optional cup that drops into one funnel and makes its mouth LINER_D: (the cup, the space inside it).
+
+    It seats on the funnel's cone, so its mouth sits level with the funnel's, and has LINER_PLAY round it in the
+    straight wall and in the lip. Its own wall follows the funnel's, LINER_WALL inside it, all the way up to the deck,
+    so its only step is at the top rim, where no feed rests. grow > 0 gives a fatter cup, for the planted fault.
+    """
+    r0, r1 = PORT_D / 2 + grow, FUNNEL_TOP_D / 2 + grow
+    k = math.tan(math.radians(FUNNEL_DEG))
+    cone_h = (FUNNEL_TOP_D - PORT_D) / 2 * k  # the funnel's own cone
+    lip = 1.0 - GAPS["funnel mouths to the shutter"]
+    outer = cone(r0, r1, cone_h, z0) + cyl(r0 - LINER_PLAY, lip, z0 - lip)
+    outer += cyl(r1 - LINER_PLAY, TRAY_H - cone_h, z0 + cone_h)
+    i0, i1 = LINER_D / 2, FUNNEL_TOP_D / 2 - LINER_PLAY - LINER_WALL
+    in_h = (i1 - i0) * k  # the same slope inside
+    assert in_h < TRAY_H, "the liner's cone is taller than the tray"
+    inner = cone(i0, i1, in_h, z0) + cyl(i1, TRAY_H - in_h, z0 + in_h) + cyl(i0, lip, z0 - lip)
+    return outer - inner, inner
+
+
 def bar(p, q, width, h, z0):
     """A flat bar with round ends from p to q (plan points)."""
     length, deg = math.hypot(q[0] - p[0], q[1] - p[1]), math.degrees(math.atan2(q[1] - p[1], q[0] - p[0]))
@@ -321,6 +352,7 @@ def cable_routes():
     cd = pitch_r(RIM_T) + pitch_r(PINION_T) + CENTRE_EXTRA
     ch, mz = pz + 5.5, MET_Z  # the channel's centre line; the metering housing's floor
     port_z, switch_z = rim - PORT_DROP, rim - SWITCH_DROP
+    sw_back = b_in + BAY_DEPTH - 2.5 + SWITCH_BUMP - SWITCH[0]  # the back of the switch, where its screw terminals are
     b = bay_pt
     # board -> wheel motor: along the channel, straight through the rod's cross hole, into the motor bay
     motor = [
@@ -330,7 +362,7 @@ def cable_routes():
         b(b_in - 3, 1.9, ch),
         b(-(cd - 26), 1.9, ch),
         b(-(cd - 20.25), 1.9, pz + 7),
-        b(-(cd - 20.25), 1.9, pz + 29),
+        b(-(cd - 20.25), 1.9, pz + 25),  # up beside the gearbox, to the motor's leads under its mounting plate
     ]
     # board -> base: the disc motor's two leads and its Hall switch's three, as one cable along the channel, down the
     # rod's bore and out through the base's cable hole. It splits there.
@@ -362,26 +394,22 @@ def cable_routes():
     servo = [b(face - 3, -30, pz + 12), (119.0, 0.0, pz + 9), (119.0, 0.0, mz + 37), (110.5, 0.0, mz + 37)]
     servo += [(*pol(110.5, a), mz + 37) for a in (10, 20, 30, 40, 50, 60, 70, 80)]  # round the wall, clear of the tray
     servo += [(9.0, 100.0, mz + 37), (8.6, 86.0, mz + 37)]  # its last run is the slack lead to the tray's servo
-    # inside the electronics bay
-    port = [b(b_in + 26, PORT_Y, port_z), b(b_in + 18, 51, port_z - 7), b(b_in + 18, 51, pz + 88), b(b_in + 7.6, 18, pz + 70)]
-    battery = [
-        b(b_in + 14, -40.2, pz + 110),
-        b(b_in + 12, -47, pz + 100),
-        b(b_in + 10, -47, pz + 88),
-        b(b_in + 7.6, -20, pz + 70),
-    ]
-    to_fuse = [b(b_in + 7.6, 22, pz + 80), b(b_in + 8.5, 47, pz + 90), b(b_in + 8.5, 47, pz + 98.6)]
+    # inside the electronics bay: battery -> fuse; from the fuse's far end one lead to the charging port and one to the
+    # switch; switch -> board. The port's lead joins the switch's at a splice by the fuse, not drawn.
+    battery = [b(b_in + 14, 35.0, pz + 108), b(b_in + 10, 37, pz + 98.5), b(b_in + 8.5, 47, pz + 98.5)]
+    port = [b(b_in + 19, PORT_Y, port_z + 6.9), b(b_in + 19, PORT_Y, pz + 137), b(b_in + 13.5, 49.5, pz + 137.2)]
     to_switch = [
         b(b_in + 8.5, 47, pz + 135.4),
-        b(b_in + 17, 47, pz + 137),
-        b(b_in + 19.4, 43, switch_z + 8),
-        b(b_in + 19.4, 44, switch_z + 1.5),
+        b(b_in + 9, 44, pz + 137),
+        b(b_in + 9, -40, pz + 137),
+        b(sw_back - 1.6, SWITCH_Y, pz + 131),
+        b(sw_back - 1.6, SWITCH_Y, switch_z + 6),
     ]
     to_board = [
-        b(b_in + 19.4, 47.5, switch_z - 1.5),
-        b(b_in + 19.4, 49, switch_z - 9),
-        b(b_in + 24, 50.5, pz + 92),
-        b(face - 4, 46, pz + 84),
+        b(sw_back - 1.6, SWITCH_Y, switch_z - 6),
+        b(sw_back - 1.6, SWITCH_Y - 1, pz + 93),
+        b(b_in + 20, SWITCH_Y - 2, pz + 88),
+        b(face - 4, SWITCH_Y, pz + 84),
     ]
     # board -> Hall switch: along a side groove of the channel to the switch's pocket in the top plate
     hall = [
@@ -399,9 +427,8 @@ def cable_routes():
         "cable_disc_tach": (tach, 2.0),
         "cable_load_cell": (cell, 2.5),
         "cable_servo": (servo, 2.5),
-        "cable_port_to_protection": (port, 2.5),
-        "cable_battery_to_protection": (battery, 2.5),
-        "cable_protection_to_fuse": (to_fuse, 2.5),
+        "cable_battery_to_fuse": (battery, 2.5),
+        "cable_port_to_fuse": (port, 2.5),
         "cable_fuse_to_switch": (to_switch, 2.5),
         "cable_switch_to_board": (to_board, 2.5),
         "cable_hall": (hall, 2.0),
@@ -757,60 +784,76 @@ def metering_parts(kit):
     top -= turned(box(4.6, 3.4, 3, hx, hy, plate_z), BAY_DEG)  # ... and the pocket the switch lies in, open to the wheel
     hall = turned(box(4.1, 3.0, 1.5, hx, hy, plate_z) + box(2.6, 0.6, 1.5, hx, hy, plate_z + 1.5), BAY_DEG)  # A3144, face down
     g_d, g_l, g_boss_d, g_boss_h, g_shaft_d, g_shaft_l, g_circle = GEARBOX
-    top -= place(cyl(g_shaft_d / 2 + 1, 4, plate_z, -cd), MOTOR_DEG - 180)  # the motor's shaft
+    top -= place(cyl(g_shaft_d / 2 + 2, 4, plate_z, -cd), MOTOR_DEG - 180)  # the motor's shaft, and a collar that may sit on it
     top -= place(cyl(g_boss_d / 2 + 0.15, g_boss_h + 0.1, plate_z + 4 - g_boss_h - 0.1, -cd), MOTOR_DEG - 180)  # its boss
     hole = g_circle / 2 / math.sqrt(2)
-    # knock-outs: if the gearbox's holes sit on the motor's flats instead of its diagonals, drill these through
+    # reliefs, open to the gearbox: the heads of its own four screws sit here, between the M3 holes, and may stand proud
     top -= place(
-        cyl(1.7, 3, plate_z, -cd + g_circle / 2, 0)
-        + cyl(1.7, 3, plate_z, -cd - g_circle / 2, 0)
-        + cyl(1.7, 3, plate_z, -cd, g_circle / 2)
-        + cyl(1.7, 3, plate_z, -cd, -g_circle / 2),
+        cyl(3.4, 3, plate_z + 1, -cd + g_circle / 2, 0)
+        + cyl(3.4, 3, plate_z + 1, -cd - g_circle / 2, 0)
+        + cyl(3.4, 3, plate_z + 1, -cd, g_circle / 2)
+        + cyl(3.4, 3, plate_z + 1, -cd, -g_circle / 2),
         MOTOR_DEG - 180,
     )
     top -= cyl(4.2, 4, plate_z, 120.5)  # down into the chase
     for a in E_BODY:
         kit.screw(3, 16, (*pol(MET_R + 5, a), top_z), f"screw_top_{a}")
     motor = (
-        cyl(g_d / 2, g_l, plate_z + 4, -cd)
+        cyl(g_d / 2, g_l - GEARBOX_PLATE, plate_z + 4, -cd)
         + cyl(g_boss_d / 2, g_boss_h, plate_z + 4 - g_boss_h, -cd)
-        + box(42.3, 42.3, 48, -cd, 0, plate_z + 4 + g_l)
+        + box(42.3, 42.3, 48 + GEARBOX_PLATE, -cd, 0, plate_z + 4 + g_l - GEARBOX_PLATE)
         + cyl(g_shaft_d / 2, g_shaft_l - g_boss_h, plate_z + 4 - g_shaft_l, -cd)
     )  # geared NEMA 17
     assert plate_z + 4 - g_shaft_l <= gear_z + 0.5, "the gearbox's shaft does not reach through the pinion"
     for k, (dx, dy) in enumerate(((hole, hole), (-hole, hole), (hole, -hole), (-hole, -hole))):
         r, a = math.hypot(-cd + dx, dy), math.degrees(math.atan2(dy, -cd + dx)) + MOTOR_DEG - 180
         kit.screw(3, 8, (*pol(r, a), plate_z), f"screw_wheel_motor_{k}", aim="up")
-    # --- inside the electronics bay: board with its modules, battery on a shelf, protection board, fuse
+    # --- inside the electronics bay: board with its modules, battery on a shelf, fuse
     in_bay = lambda shape: turned(shape, BAY_DEG)  # noqa: E731  shapes are drawn with the bay along +X
     board = in_bay(box(2, 100, 80, face + 1, 0, plate_z + 9))
     esp32 = in_bay(box(20, 28, 51, face - 10, 0, plate_z + 30))  # ESP32 DevKit on its sockets: the tallest module
-    regulator = in_bay(box(8, 17, 12, face - 4, 26, plate_z + 60))  # MP1584EN buck, 5 V, on the board (U4)
+    regulator = in_bay(box(8, 17.8, 17.8, face - 4, 26, plate_z + 58))  # Pololu D24V22F5, 5 V, on the board (U4)
     shelf_z = plate_z + 94  # above the board: a shelf for the battery, with gaps at both ends for its leads
     top += in_bay(box(BAY_DEPTH - 5, 84, 3, b_in + BAY_DEPTH / 2, 0, shelf_z))
     battery = in_bay(box(*BATTERY, b_in + 2.5 + BATTERY[0] / 2 + 1, 0, shelf_z + 3))
-    bms = in_bay(box(3.5, 50, 16, b_in + 2.5 + 1.75, 0, plate_z + 62))  # 2S protection board, on the wall by the hopper
-    fuse = in_bay(box(12, 10, 34, b_in + 2.5 + 6, 47, shelf_z + 6))  # inline blade-fuse holder, beside the battery
-    # --- charging port and power switch: in the outer wall near the top, facing sideways, under a hood (a sloping roof
-    #     and two cheeks). Sideways, water cannot pool in the port and a drop coming up from below has no straight way in.
+    fuse = in_bay(box(12, 10, 34, b_in + 2.5 + 6, 47, shelf_z + 6))  # inline MINI blade-fuse holder, in the battery's lead
+    # --- charging port and power switch: in the outer wall near the top, facing sideways, each under a hood (a sloping
+    #     roof and two cheeks). Sideways, water cannot pool in them and a drop coming up from below has no straight way in.
     wall_out, rim = b_in + BAY_DEPTH, plate_z + 4 + BAY_INSIDE_H
-    out, y0, y1 = HOOD
-    port_z, switch_z, low = rim - PORT_DROP, rim - SWITCH_DROP, rim - SWITCH_DROP - 20
-    roof = xz_prism([(wall_out, rim - 2), (wall_out + out, rim - 9), (wall_out + out, rim - 11.5), (wall_out, rim - 4.5)], y0, y1)
-    cheek = [(wall_out, low), (wall_out + out, low), (wall_out + out, rim - 9), (wall_out, rim - 2)]
-    top += in_bay(roof + xz_prism(cheek, y0, y0 + 2.5) + xz_prism(cheek, y1 - 2.5, y1))
-    top -= in_bay(xcyl(5.65, 2.5, wall_out - 2.5, PORT_Y, port_z) + xcyl(6.15, 2.5, wall_out - 2.5, PORT_Y, switch_z))
-    jack = in_bay(xcyl(5.5, 18.5, wall_out - 12.5, PORT_Y, port_z) + xcyl(7.5, 2, wall_out, PORT_Y, port_z))  # DC barrel jack
-    cap = xcyl(6.5, 7, wall_out + 2.2, PORT_Y, port_z) - xcyl(5.6, 4.1, wall_out + 2.2, PORT_Y, port_z)  # rubber cap ...
-    cap += box(9.2, 2.5, 1, wall_out + 4.6, PORT_Y, port_z - 8.9) + box(
-        1.2, 2.5, 2, wall_out + 8.6, PORT_Y, port_z - 7.9
+    port_z, switch_z = rim - PORT_DROP, rim - SWITCH_DROP
+    sw_deep, sw_w, sw_l, sw_bush, sw_lever, sw_hole = SWITCH
+    jack_hole, jack_d, jack_l, jack_nut = JACK
+
+    def hood(out, y0, y1, low):
+        roof = xz_prism([(wall_out, rim - 2), (wall_out + out, rim - 9), (wall_out + out, rim - 11.5), (wall_out, rim - 4.5)], y0, y1)
+        cheek = [(wall_out, low), (wall_out + out, low), (wall_out + out, rim - 9), (wall_out, rim - 2)]
+        return roof + xz_prism(cheek, y0, y0 + 2.5) + xz_prism(cheek, y1 - 2.5, y1)
+
+    top += in_bay(hood(*HOOD, port_z - 20) + hood(*SWITCH_HOOD, switch_z - sw_l / 2 - 12))
+    # the wall steps out round the switch: a pocket its body fits with 0.5 mm to spare each side, so it cannot turn
+    face_x = wall_out + SWITCH_BUMP  # the outside of the pocket's front wall, where the switch's nut sits
+    top += in_bay(box(SWITCH_BUMP, SWITCH_HOOD[2] - SWITCH_HOOD[1], sw_l + 6, wall_out + SWITCH_BUMP / 2, sum(SWITCH_HOOD[1:]) / 2,
+                      switch_z - sw_l / 2 - 3))
+    top -= in_bay(box(SWITCH_BUMP, sw_w + 1, sw_l + 1, wall_out - 2.5 + SWITCH_BUMP / 2, SWITCH_Y, switch_z - sw_l / 2 - 0.5))
+    top -= in_bay(xcyl(jack_hole / 2, 2.5, wall_out - 2.5, PORT_Y, port_z) + xcyl(sw_hole / 2, 2.5, face_x - 2.5, SWITCH_Y, switch_z))
+    jack = in_bay(  # DC barrel jack: body inside, threaded nose through the wall, nut outside
+        xcyl(jack_d / 2, jack_l, wall_out - 2.5 - jack_l, PORT_Y, port_z)
+        + xcyl(jack_hole / 2 - 0.1, 8.5, wall_out - 2.5, PORT_Y, port_z)
+        + xcyl(jack_nut / 2, 2.4, wall_out, PORT_Y, port_z)
+    )
+    cap = xcyl(5.6, 5, wall_out + 2.4, PORT_Y, port_z) - xcyl(jack_hole / 2, 3.6, wall_out + 2.4, PORT_Y, port_z)  # rubber cap ...
+    cap += box(7.4, 2.5, 1, wall_out + 3.7, PORT_Y, port_z - 10.0) + box(
+        1.2, 2.5, 4.8, wall_out + 6.8, PORT_Y, port_z - 9.0
     )  # and tether
     cap = in_bay(cap)
-    switch = in_bay(  # sealed panel-mount switch: body, nut, button
-        xcyl(6, 19, wall_out - 19, PORT_Y, switch_z)
-        + xcyl(8, 2, wall_out, PORT_Y, switch_z)
-        + xcyl(4, 5, wall_out + 2, PORT_Y, switch_z)
+    switch = in_bay(  # sealed toggle: body with its screw terminals, bushing through the wall, nut, lever (drawn level)
+        box(sw_deep, sw_w, sw_l, face_x - 2.5 - sw_deep / 2, SWITCH_Y, switch_z - sw_l / 2)
+        + xcyl(sw_hole / 2 - 0.2, sw_bush, face_x - 2.5, SWITCH_Y, switch_z)
+        + xcyl(8.5, 2.4, face_x, SWITCH_Y, switch_z)
+        + xcyl(3.0, sw_lever, face_x - 2.5 + sw_bush, SWITCH_Y, switch_z)
     )
+    assert face_x - 2.5 + sw_bush + sw_lever <= wall_out + SWITCH_HOOD[0] - 3, "the toggle's lever sticks out past its hood"
+    assert face_x - 2.5 - sw_deep >= b_in + 2.5 + 5, "the switch's terminals are too near the bay's inner wall for their leads"
     # --- weighed group: tray of four funnels with its lug, hangers and servo posts; shutter; servo, horn and link.
     #     It may touch only the load cell.
     fz, wall = z + 14, 2.0
@@ -845,8 +888,8 @@ def metering_parts(kit):
     shutter = tube(30, SHUTTER_R, 3, z + 10) - at_ports(lambda: cyl(PORT_D / 2 + 1, 3, z + 10), INLETS)  # drawn closed
     shutter += cyl(2, 3.5, z + 13, *p)  # the pin the link pulls
     link = bar(p, t, 6, 1.5, z + 14) - cyl(2.2, 1.5, z + 14, *p) - cyl(1.7, 1.5, z + 14, *t)
-    # The printed arm carries the link's pin. It screws to the horn that comes with the servo, so nobody has to
-    # print a 21-tooth spline in resin: the two screws go through holes of the bought horn, wherever those are.
+    # The printed arm carries the link's pin. It screws to a bought horn that fits the servo, so nobody has to print
+    # a spline in resin (20 or 21 teeth by batch): the two screws go through holes of the horn, wherever those are.
     arm = bar(SERVO_AT, t, 6, 1.5, z + 15.7) + cyl(1.5, 1.7, z + 14, *t)
     reach = math.hypot(t[0] - SERVO_AT[0], t[1] - SERVO_AT[1])
     along = lambda d: (SERVO_AT[0] + (t[0] - SERVO_AT[0]) * d / reach, SERVO_AT[1] + (t[1] - SERVO_AT[1]) * d / reach)  # noqa: E731
@@ -884,7 +927,6 @@ def metering_parts(kit):
         part(battery, "battery_pack", "Bought parts"),
         part(esp32, "esp32_module", "Bought parts"),
         part(regulator, "regulator", "Bought parts"),
-        part(bms, "protection_board", "Bought parts"),
         part(fuse, "fuse_holder", "Bought parts"),
         part(jack, "charge_port", "Bought parts"),
         part(switch, "power_switch", "Bought parts"),

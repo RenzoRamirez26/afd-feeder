@@ -16,7 +16,8 @@ void  hal_tareTray();           // zero it with the tray empty
 // Scatter disc motor: an H-bridge with its own current limit, and a Hall switch that times the disc's turns
 void  hal_motorSetDuty(uint8_t percent);   // 0..100; 0 also puts the driver to sleep
 void  hal_motorForward(bool forward);      // set while stopped
-float hal_discRpm();                       // from the last full turn of pulses; 0 when none came for half a second
+float hal_discRpm();                       // from the newest gap(s) between pulses (tach.h); 0 before the second pulse
+                                           // and when none came for half a second
 uint32_t hal_discPulses();                 // counted since power-up
 float hal_motorAmps();                     // from the driver's current-sense output
 

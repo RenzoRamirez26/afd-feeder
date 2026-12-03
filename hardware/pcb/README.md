@@ -1,4 +1,18 @@
-# AFD controller carrier PCB — Rev C
+# AFD controller carrier PCB — Rev D
+
+**Rev D (2026-12-03), for the named power parts.**
+
+- **U8's pin order is now Pololu's.** It was a placeholder in Rev C. It is read from the DRV8874 carrier's labelled top
+  view, its underside silkscreen and its schematic, and three third-party KiCad footprints agree. Seen from above with
+  the power end up, the left column is VM, GND, EN/IN1, PH/IN2, PMODE, SLEEP, VREF and the right column VIN, GND, OUT1,
+  OUT2, IMODE, FAULT, CS. The footprint is that view turned a quarter turn. The geometry (two rows of seven, 0.1 in
+  pitch, 0.5 in apart) matches Pololu's drill file.
+- U4 is a **Pololu D24V22F5** (item 2858), five pins in one row, in place of the MP1584 module. No trimming: it is
+  fixed at 5 V. **Its pin order along the row is not confirmed** (Pololu shows it only in a picture). It is printed on
+  the module: check it against `REGULATOR_PINS` in `gen_kicad.py` before routing.
+- **F1 is gone.** The fuse is a 3 A blade fuse in an inline holder in the battery's lead, so it also protects the
+  lead, the panel switch and the charging port. The battery pack has its own protection board.
+- The panel switch is in the battery's lead too, before J1. **Bridge SW1.**
 
 **Rev C (2026-12-03), for the disc's speed loop.**
 
@@ -10,7 +24,6 @@
 - J7, a 3-pin header, takes the Hall switch that reads the disc's speed (GPIO 16; pull-up R8, 4.7 kΩ; filter C8).
 - GPIO 17 sets the motor's direction and GPIO 4 wakes the driver. R4 holds its enable low while the ESP32 boots.
 - J2 (disc motor) and J7 sit together in the right-hand column: one five-core cable runs from them to the base.
-- **U8's pin order is not confirmed.** See the table below.
 
 **Rev B (2026-12-02), for the rod layout.** One scale and a shutter servo:
 
@@ -41,11 +54,11 @@ U4 buck, U5 HX711 (weigh tray scale). The stepper driver is **U6**. The BOM's "D
 "D2 stepper driver" is U6; U3 (charge/protect) is inside the battery pack, not on this board.
 
 ```
- 2S 18650 pack ─ J1 ─ F1 3 A ─ Q2 (reverse-polarity P-MOSFET) ─ SW1 ─── VBAT 6.0–8.4 V
+ 2S pack (own protection) ─ inline 3 A fuse ─ panel switch ─ J1 ─ Q2 (reverse-polarity P-MOSFET) ─ SW1 (bridged) ─── VBAT 6.0–8.4 V
                                                                        ├─ U6 StepStick VMOT ─ J3 NEMA 17
                                                                        ├─ U8 DRV8874 (EN GPIO25, PH GPIO17, SLEEP GPIO4) ─ J2 disc gear motor
                                                                        ├─ R1/R2 100k/33k divider ─ GPIO34 (battery volts)
-                                                                       └─ U4 buck MP1584 → 5 V ─ U1 ESP32 DevKit VIN
+                                                                       └─ U4 D24V22F5 → 5 V ─ U1 ESP32 DevKit VIN
                                                                                 └─ J6 servo 5 V (C6 470 µF beside it)
  U1 3V3 ─ U6 VDD, U2 DS3231, U5 HX711, J4 Hall (R5 10k pull-up), J5 spare I2C, JP1/JP2 microstep jumpers
  U1 GPIO18 ─ R6 220 Ω ─ J6 servo signal
@@ -59,9 +72,9 @@ Sockets (female headers) take the modules, so a dead module is a swap, not a rew
 | U1 | ESP32 DevKit V1, 30-pin | two 1×15 rows, 25.4 mm apart |
 | U6 | **TMC2208** StepStick (standalone STEP/DIR) | A4988 / DRV8825 fit the same socket but need VMOT ≥ 8 V; a 2S pack is below that for most of its charge, so use the TMC2208 (4.75–36 V). Pins 5–6 (RST/SLP) are tied on the board as A4988 requires; on the TMC2208 those are the UART pins, tied together on the module anyway |
 | U2 | DS3231 ZS-042 (6-pin: 32K SQW SCL SDA VCC GND) | I2C pull-ups are on the module |
-| U4 | MP1584EN mini buck, trimmed to 5.0 V | check the 4 hole positions against your module before ordering; the footprint assumes 17 × 12 mm |
+| U4 | Pololu D24V22F5, item 2858 | 5 V, 2.5 A regulator; five pins in a row (PG, EN, VIN, GND, VOUT as listed by Pololu). EN and PG are left open: the module enables itself. **Pin order along the row not confirmed: read the module's silkscreen** |
 | U5 | HX711 breakout, MCU side (GND DT SCK VCC) | **weigh tray scale**: LC1, 1 kg bar cell. The load cell's four wires go to the module's other edge (E+ E− A− A+) |
-| U8 | Pololu DRV8874 carrier, item 4035 | **disc motor driver**: H-bridge, 2.1 A continuous. PMODE is tied low (phase/enable mode); R3, 10 kΩ from VREF to GND, sets its current limit to about 1.5 A. **Its pin order and row spacing here are a placeholder**: Pololu gives them only as a picture, so check `DRV8874_PINS` and the `drv8874` footprint against the board in hand before routing |
+| U8 | Pololu DRV8874 carrier, item 4035 | **disc motor driver**: H-bridge, 2.1 A continuous. PMODE is tied low (phase/enable mode; the carrier leaves it floating); R3, 10 kΩ from VREF to GND, sets its current limit to about 1.5 A. VIN takes the battery; VM, IMODE and FAULT are left open. Pin order from Pololu's labelled top view |
 
 A flat HX711 module is about 21 × 34 mm, so mount it upright on a right-angle header, or run it to its socket on a
 short 4-wire lead, so it doesn't cover its neighbours.
@@ -69,7 +82,7 @@ short 4-wire lead, so it doesn't cover its neighbours.
 Connectors: J1 battery and J2 disc motor are 5.08 mm screw terminals; J3 stepper, J4 wheel Hall, J7 disc Hall, J5 spare I2C are 2.54 mm headers (JST-XH compatible). Four M3 mounting holes.
 
 **J6, the shutter servo**, is a plain 3-pin 2.54 mm header in the servo plug's own order: pin 1 (square pad) GND for
-the brown wire, pin 2 5 V for the red, pin 3 signal for the orange. The servo runs from the buck's 5 V, the same rail
+the brown wire, pin 2 5 V for the red, pin 3 signal for the orange. The servo runs from the regulator's 5 V, the same rail
 as the DevKit; C6 holds that rail up when the servo starts. The ESP32's 3.3 V signal drives the FS90MG directly.
 
 ## Firmware pins (ESP32 GPIO)
@@ -98,15 +111,16 @@ trimmer; that stalls the motor before the gearbox reaches its 2 N·m limit.
 ## Finishing it in KiCad
 
 1. Open `afd_controller.kicad_pro` in KiCad 8. Schematic → **Tools › Update PCB from Schematic** should report no changes (the board already carries the nets).
-2. PCB editor → **Inspect › DRC**. Expect only "unconnected items" (it is unrouted: 89 of them) and silkscreen warnings. Rev C has no courtyard errors.
+2. PCB editor → **Inspect › DRC**. Expect only "unconnected items" (it is unrouted: 87 of them) and silkscreen warnings. Rev D has no courtyard errors.
 3. Route. Either by hand (VBAT, GND, MOTOR_A, MOTOR_B and the four stepper coil nets are in the *Power* class at 1.0 mm; everything else 0.3 mm) or export a Specctra DSN and run Freerouting, then import the SES.
 4. Re-fill the GND zone (B), re-run DRC, plot Gerbers + drill (`File › Fabrication Outputs`). JLCPCB / PCBWay default 2-layer 1.6 mm HASL is fine.
 
 ## Before you order
 
-- **Check U8 against the DRV8874 carrier in hand**: which pin is where, and the distance between its two rows. Fix `DRV8874_PINS` and the `drv8874` footprint in `gen_kicad.py`, re-run, then route.
-- Measure your actual MP1584 module and HX711 / DS3231 breakouts; fix `FOOTPRINTS` in `gen_kicad.py` if the hole spacing differs, re-run, re-route.
-- Set the buck to 5.0 V **before** plugging in the DevKit or the servo.
+- **Read the regulator's silkscreen** and check the order of its five pins against `REGULATOR_PINS` in `gen_kicad.py`. Fix it there if it differs, re-run, then route.
+- When the DRV8874 carrier arrives, a ten-second check with the power off: its two square pads are both GND, and CS to GND reads about 2.5 kΩ.
+- Measure your actual HX711 / DS3231 breakouts; fix `FOOTPRINTS` in `gen_kicad.py` if the hole spacing differs, re-run, re-route.
+- If the disc's bearings prove stiff (over about 100 mN·m), change R3 from 10 kΩ to 22 kΩ: the driver's limit goes from 1.5 A to 2.0 A. Fit the 5 A fuse then.
 - Check the servo's plug against J6 before powering it: brown to the square pad.
 - The servo and the ESP32 share the 5 V rail. Watch that rail on a scope while the shutter moves; if it dips below
   about 4.5 V, give the servo its own regulator.

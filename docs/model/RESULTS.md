@@ -8,17 +8,17 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 1. **Aim for the middle of the tank.** Midway between the feeder and the wall is 0.61 m out. With the disc 30 cm above the water, a 2 mm pellet lands there at about 165 RPM. The motor turns the disc through 3:1 gears and can hold up to 248 RPM on a low battery. The hanging height is free: 197 RPM at 20 cm, 165 RPM at 30 cm, 146 RPM at 40 cm, 134 RPM at 50 cm. The firmware runs one disc speed and holds it with a Hall switch on the disc gear (items 12 and 13).
 
-2. **The feed lands in a ring, thinner in places.** Feed drops at four fixed points. With the vanes leading 25° (as drawn), each point's feed is spread over more than a quarter turn, so the four overlap: 83 % of the directions round the feeder get feed, and the thinnest direction gets 32 % of an even share. The band is 0.59 to 0.63 m out, and the farthest pellet lands 57 cm short of the wall. The funnel mouths are 24 mm so that a round leaves slowly enough for the motor (item 12); wider mouths spread each drop point's feed more evenly (44 mm gave 65 % in the thinnest direction).
+2. **The feed lands in a full ring.** Feed drops at four fixed points. With the vanes leading 25° (as drawn), each point's feed is spread over more than a quarter turn, so the four overlap: 100 % of the directions round the feeder get at least half an even share, and the thinnest direction gets 54 %. The band is 0.59 to 0.63 m out, and the farthest pellet lands 57 cm short of the wall. The funnel mouths are 28 mm: narrow enough that a round leaves slowly enough for the motor (item 12), wide enough that no direction gets less than half a share. Mouth size trades the two: 44 mm mouths give 76 % in the thinnest direction, the optional 24 mm liners 42 %. These figures are from 60,000 simulated pellets.
 
    With the vanes trailing 25° (the other way), feed lands in four arcs with gaps: 44 % of the directions. A vane that trails the radius brings feed from the inner and the outer side of a drop point out in nearly the same direction; a vane that leads sends them apart. That is why the vanes now lead. Bouncing on the disc is not modelled and would even the ring further.
 
-3. **Leading vanes strike the feed harder.** At 165 RPM a vane meets the outermost feed at 1.3 m/s. That is slow, but check for broken pellets in the disc test. Setting DISC_FORWARD to 0 in config.h runs the same vanes trailing, for comparison.
+3. **Leading vanes strike the feed harder.** At 165 RPM a vane meets the outermost feed at 1.4 m/s. That is slow, but check for broken pellets in the disc test. Setting DISC_FORWARD to 0 in config.h runs the same vanes trailing, for comparison.
 
 4. **Small feed lands closer.** At 165 RPM a 3 mm pellet lands 0.63 m out and a 0.5 mm crumble 0.38 m, because air slows small pieces more. Speed that lands each size midway: 0.5 mm crumble: 324 RPM (more than this motor gives), 1.6 mm (1/16 in): 170 RPM, 2.4 mm (3/32 in): 162 RPM, 3 mm: 159 RPM. Set the disc speed with the feed in use.
 
 5. **Pellets on the flat of the disc do not move below about 94 RPM.** Friction and the vane's push hold them until then. Pellets that land on the cone slide off it at any speed: its 40° slope is steeper than the 25° sliding angle.
 
-6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.7 s once the shutter is open. The firmware keeps the shutter open 2.5 s and spins 2.5 s more, which is ample; the disc test can shorten both.
+6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.4 s once the shutter is open. The firmware keeps the shutter open 2.5 s and spins 2.5 s more, which is ample; the disc test can shorten both.
 
 7. **A slot fills a pocket fast enough.** A pocket of 3.1 g fills in about 119 ms or less for pellets; the wheel takes 1.1 s per turn. The slot is 10 mm wide at its inner end (3.4 widths of a 3 mm pellet) and a 14 mm circle fits in it. The flow formula is for free-flowing grains. A 0.5 mm crumble can stick together and bridge, which the formula does not see: test it with real crumble.
 
@@ -30,9 +30,9 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 11. **A round takes about 29 s** (10 turns of the wheel), and a feeding 5.5 min for three rounds or 12.9 min for six, with 120 s between rounds. Watch how long the fish take to clear one round and set the gap to that. Sinking feed (AquaMax 300) needs a shorter gap than floating feed.
 
-12. **The disc must be driven while a round leaves.** One round carries off 100 % of the angular momentum the disc holds at 165 RPM. Through 24 mm mouths it leaves in 0.5 to 0.7 s, and for that time the motor must give about 51 mN·m more than the 50 mN·m the bearings take. Through the earlier 44 mm mouths it left in about 0.1 s, faster than any motor this size can answer.
+12. **The disc must be driven while a round leaves.** One round carries off 100 % of the angular momentum the disc holds at 165 RPM. Through 28 mm mouths it leaves in 0.31 s (0.5 mm feed, the fastest) to 0.43 s (3 mm pellets), and for that time the motor must give about 94 mN·m more than the 50 mN·m the bearings take. The driver's current limit allows 190 mN·m in all, so the disc still slows while a round leaves. Through the first 44 mm mouths a round left in about 0.1 s, faster than any motor this size can answer.
 
-13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a fixed duty gives: from 108 to 214 RPM with no feed, which lands a pellet 0.40 to 0.78 m out. With the Hall switch and the firmware's loop, the middle 80 % of a round lands 0.51 to 0.64 m out across the same range (target 0.61 m), and 0.58 to 0.63 m at best with the boost the firmware adds when it opens the shutter. Holding 165 RPM takes 0.34 to 0.88 A; a jammed disc would draw 3.9 A, which the driver limits to 1.47 A. Details in section 6.
+13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a fixed duty gives: from 108 to 221 RPM with no feed, and with a round leaving, its middle 80 % lands anywhere from 0.12 to 0.74 m out. The firmware reads the disc's speed from a Hall switch, holds it, and adds a boost when it opens the shutter: the middle 80 % of a round then lands 0.52 to 0.64 m out (target 0.61 m) across battery volts, bearing drag from 10 to 100 mN·m and every feed size; the disc dips to 140 RPM at worst. While spinning up it peaks at 179 RPM at most, and the shutter opens 2.1 to 2.3 s after the motor starts, once the reading has stayed within 5 % of the set speed for 0.3 s. Holding 165 RPM takes 0.28 to 0.88 A; a jammed disc would draw 3.9 A, which the driver limits to 1.47 A. Details in section 6.
 
 ## Measure these first
 
@@ -48,7 +48,7 @@ How far the landing point moves when one input changes (165 RPM, disc 30 cm up, 
 | Air drag of the pellet's shape, ±50 % | 0.64 to 0.59 m | 5 cm |
 | Pellet size, 1.6 mm to 3 mm | 0.59 to 0.63 m | 4 cm |
 | Pellet density, ±20 % | 0.60 to 0.62 m | 2 cm |
-| Where in the hole the pellet falls, inner to outer edge | 0.61 to 0.61 m | 1 cm |
+| Where in the hole the pellet falls, inner to outer edge | 0.61 to 0.60 m | 1 cm |
 
 ## 1. Feed budget
 
@@ -69,10 +69,10 @@ Half a bucket is 371 g, or 3.0 rounds of 123 g. Rounds per feeding to give a sha
 
 | Feed | Flow through one slot | Time to fill one pocket | Slot's inner end | Tray empties in |
 |---|---|---|---|---|
-| 0.5 mm crumble | 48 g/s | 65 ms | 20.2 widths | 0.45 s |
-| 1.6 mm (1/16 in) | 37 g/s | 83 ms | 6.3 widths | 0.54 s |
-| 2.4 mm (3/32 in) | 31 g/s | 101 ms | 4.2 widths | 0.61 s |
-| 3 mm | 26 g/s | 119 ms | 3.4 widths | 0.68 s |
+| 0.5 mm crumble | 48 g/s | 65 ms | 20.2 widths | 0.31 s |
+| 1.6 mm (1/16 in) | 37 g/s | 83 ms | 6.3 widths | 0.35 s |
+| 2.4 mm (3/32 in) | 31 g/s | 101 ms | 4.2 widths | 0.39 s |
+| 3 mm | 26 g/s | 119 ms | 3.4 widths | 0.43 s |
 
 ## 3. On the disc
 
@@ -90,7 +90,7 @@ The vanes each way, each at the speed that lands its feed midway:
 
 | Vanes | Disc speed | Directions that get feed | Thinnest direction, share of even |
 |---|---|---|---|
-| leading 25° (as drawn) | 165 RPM | 83 % | 32 % |
+| leading 25° (as drawn) | 165 RPM | 100 % | 54 % |
 | trailing 25° (the other way) | 205 RPM | 44 % | 0 % |
 
 ![Top view of the tank: one round with the vanes each way](output/tank_coverage.png)
@@ -133,30 +133,40 @@ Motor at its own shaft: 2.18 Ω, 0.0690 V·s/rad, 0.0555 N·m/A. Every N·m of l
 
 | Bearing drag | Motor volts for the run speed | Amps | Duty at low / 7.4 V / full battery |
 |---|---|---|---|
-| low, 20 mN·m | 4.33 V | 0.34 A | 66 % / 58 % / 52 % |
+| low, 10 mN·m | 4.18 V | 0.28 A | 63 % / 57 % / 50 % |
 | mid, 50 mN·m | 4.76 V | 0.54 A | 72 % / 64 % / 57 % |
 | high, 100 mN·m | 5.49 V | 0.88 A | 83 % / 74 % / 65 % |
 
 Fastest the disc turns at full duty with mid drag: 248 RPM at 6.6 V, 284 RPM at 7.4 V, 330 RPM at 8.4 V.
 
-One round, simulated at the four corners of battery (low, full) and drag (low, high):
+One round, simulated at the four corners of battery (6.6 and 8.4 V) and bearing drag (10 and 100 mN·m). A round leaves over 0.31 s (0.5 mm feed) to 0.43 s (3 mm pellets) through the mouths as drawn; 0.10 s is the first 44 mm mouths and 2.50 s a slow release, for comparison. The two loop rows follow `afd_firmware.ino` step for step, with the speed read from Hall pulses as `tach.h` reads them.
 
 | Round leaves over | Control | Lowest speed | Middle 80 % of the round lands | Peak current |
 |---|---|---|---|---|
-| 0.10 s | fixed duty | 61 to 113 RPM | 0.12 to 0.78 m | 1.47 A |
-| 0.10 s | duty scaled by battery volts | 74 to 98 RPM | 0.12 to 0.68 m | 1.45 A |
-| 0.10 s | speed loop | 83 to 89 RPM | 0.12 to 0.63 m | 1.47 A |
-| 0.10 s | speed loop + boost at release | 89 to 114 RPM | 0.35 to 0.63 m | 1.47 A |
-| 0.68 s | fixed duty | 92 to 178 RPM | 0.19 to 0.73 m | 1.15 A |
-| 0.68 s | duty scaled by battery volts | 110 to 154 RPM | 0.41 to 0.64 m | 1.09 A |
-| 0.68 s | speed loop | 135 to 144 RPM | 0.51 to 0.64 m | 1.47 A |
-| 0.68 s | speed loop + boost at release | 154 to 165 RPM | 0.58 to 0.63 m | 1.47 A |
-| 2.50 s | fixed duty | 103 to 203 RPM | 0.38 to 0.75 m | 1.11 A |
-| 2.50 s | duty scaled by battery volts | 125 to 175 RPM | 0.46 to 0.65 m | 1.08 A |
-| 2.50 s | speed loop | 149 to 158 RPM | 0.57 to 0.62 m | 1.47 A |
-| 2.50 s | speed loop + boost at release | 154 to 165 RPM | 0.59 to 0.62 m | 1.47 A |
+| 0.10 s | fixed duty | 61 to 116 RPM | 0.12 to 0.74 m | 1.47 A |
+| 0.10 s | duty scaled by battery volts | 74 to 102 RPM | 0.12 to 0.65 m | 1.45 A |
+| 0.10 s | speed loop, no boost | 86 to 93 RPM | 0.12 to 0.57 m | 1.47 A |
+| 0.10 s | speed loop and boost: the firmware | 87 to 110 RPM | 0.15 to 0.57 m | 1.47 A |
+| 0.31 s | fixed duty | 79 to 155 RPM | 0.12 to 0.74 m | 1.34 A |
+| 0.31 s | duty scaled by battery volts | 94 to 135 RPM | 0.33 to 0.65 m | 1.25 A |
+| 0.31 s | speed loop, no boost | 125 to 128 RPM | 0.47 to 0.58 m | 1.47 A |
+| 0.31 s | speed loop and boost: the firmware | 140 to 158 RPM | 0.52 to 0.61 m | 1.47 A |
+| 0.43 s | fixed duty | 85 to 168 RPM | 0.12 to 0.74 m | 1.26 A |
+| 0.43 s | duty scaled by battery volts | 101 to 146 RPM | 0.37 to 0.65 m | 1.18 A |
+| 0.43 s | speed loop, no boost | 134 to 140 RPM | 0.51 to 0.58 m | 1.47 A |
+| 0.43 s | speed loop and boost: the firmware | 145 to 146 RPM | 0.57 to 0.64 m | 1.47 A |
+| 2.50 s | fixed duty | 103 to 209 RPM | 0.38 to 0.77 m | 1.11 A |
+| 2.50 s | duty scaled by battery volts | 125 to 181 RPM | 0.46 to 0.67 m | 1.08 A |
+| 2.50 s | speed loop, no boost | 157 to 163 RPM | 0.59 to 0.61 m | 1.47 A |
+| 2.50 s | speed loop and boost: the firmware | 137 to 142 RPM | 0.57 to 0.67 m | 1.47 A |
 
-The boost row assumes the firmware knows exactly when and how fast the feed leaves, which it will not: treat it as the best case. `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are this model's numbers (0.0217 V per RPM, 1.16 V, 0.74 V); `tests/test_feed_model.py` fails if they drift apart.
+`DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are this model's numbers (0.0217 V per RPM, 1.16 V, 1.37 V, the last sized on the 2 mm pellet); `tests/test_feed_model.py` fails if they drift apart.
+
+What the firmware does when an estimate is wrong:
+
+- **Stiffer bearings.** The current limit gives 190 mN·m at the disc. At 150 mN·m of drag a round still goes out, but the motor has little left for the feed: the middle 80 % lands 0.38 to 0.58 m out. With R3 changed from 10 kΩ to 22 kΩ (limit 2.0 A) it lands 0.48 to 0.63 m out; that also calls for the 5 A fuse. Rounds still go out at (mN·m): 150, 170; beyond that the disc does not start and the firmware reports a jam. Measure the drag before choosing.
+- **A heavier disc.** The motor's rotor is not counted. Taking it as a second disc's worth of inertia, every round still goes out, landing 0.56 to 0.60 m out. More inertia helps.
+- **No pulse from the Hall switch.** The round still goes out at the model's duty, with a warning: it lands 0.46 to 0.69 m out, as a fixed duty does.
 
 ## Inputs
 
@@ -180,7 +190,7 @@ The boost row assumes the firmware knows exactly when and how fast the feed leav
 | cone_radius | 0.06 m | CAD | the cone's foot |
 | cone_deg | 40 deg | CAD | the cone's slope |
 | drop_radius | 0.066 m | CAD | centre of each of the four holes under the tray |
-| drop_d | 0.024 m | CAD | funnel mouth; feed lands within this circle |
+| drop_d | 0.028 m | CAD | funnel mouth; feed lands within this circle |
 | round_grams | 123 g | firmware | one round, dosed by weight in the tray |
 | step_grams | 12.4 g | firmware | one 45 degree turn of the wheel: four pockets |
 | disc_height | 0.3 m | ASSUMPTION | disc above the water; the model recommends a range |
@@ -190,7 +200,7 @@ The boost row assumes the firmware knows exactly when and how fast the feed leav
 | motor_noload_a | 0.2 A | datasheet | at 12 V |
 | gear_ratio | 3  | CAD | the disc turns this much slower than the motor's shaft |
 | gear_efficiency | 0.9  | ASSUMPTION | one dry resin spur mesh |
-| seal_drag | 0.05 N·m | ASSUMPTION | two 6805-2RS bearings with contact seals; 0.02 to 0.10 tried. Measure with a spring scale |
+| seal_drag | 0.05 N·m | ASSUMPTION | two 6805-2RS bearings with contact seals; 0.01 to 0.15 tried. Measure with a string and weights |
 | vane_drag_cd | 1.5  | ASSUMPTION | air drag coefficient of a vane |
 | battery_low | 6.6 V | firmware | dispensing locks out below this |
 | battery_full | 8.4 V | datasheet | two lithium-ion cells |

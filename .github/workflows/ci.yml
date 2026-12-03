@@ -10,6 +10,8 @@ jobs:
       - run: pip install pytest ruff
       - run: ruff check software/sim software/tools software/telemetry cad/scripts docs tests
       - run: python -m pytest -q tests
+      - name: Firmware on simulated hardware (PC build)
+        run: make firmware-test
 
   firmware:
     runs-on: ubuntu-latest

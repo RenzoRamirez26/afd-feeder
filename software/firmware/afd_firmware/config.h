@@ -78,7 +78,7 @@
 // Shutter servo: pulse widths for closed and open. The horn swings 91 degrees; set both on the bench.
 #define SERVO_CLOSED_US     1000
 #define SERVO_OPEN_US       2000
-#define RELEASE_MS          2500     // shutter open this long with the disc at speed; four 24 mm mouths empty in about 0.7 s
+#define RELEASE_MS          2500     // shutter open this long with the disc at speed; four 28 mm mouths empty in under 0.5 s
 // Disc speed. One round carries off as much angular momentum as the whole disc holds, and bearing drag and battery
 // volts both move the speed a fixed duty gives, so the firmware measures the disc and holds it (docs/model/disc_drive.py).
 #define DISC_RPM            165      // lands a 2 mm pellet midway to the tank wall with the disc 30 cm up (docs/model)
@@ -86,17 +86,22 @@
 #define DISC_FORWARD        1        // 1 = the vanes lead the radius; 0 turns the disc the other way, to compare
 #define DISC_VOLTS_PER_RPM  0.0217f  // model: motor volts per disc RPM (Pololu 37D 6.25:1 through the 16:48 gears)
 #define DISC_VOLTS_OFFSET   1.16f    // model: volts that just overcome bearing drag (mid estimate); the loop trims it
-#define DISC_BOOST_VOLTS    0.7f     // added while the round leaves: the firmware knows when it opens the shutter
-#define DISC_BOOST_MS       900
+#define DISC_BOOST_VOLTS    1.37f    // added while the round leaves: the firmware knows when it opens the shutter
+#define DISC_BOOST_MS       350      // about as long as a round takes to leave; longer only speeds the disc up afterwards
 #define DISC_KP             0.4f     // % duty per RPM of error
 #define DISC_KI             1.2f     // % duty per RPM of error, per second
-#define DISC_RPM_OK         0.90f    // the shutter opens once the disc is within 10 % of DISC_RPM
-#define DISC_SPINUP_TIMEOUT_MS 5000  // give up if it has not got there by then
+#define DISC_GAIN_VOLTS     7.4f     // battery volts the two gains are set at: the loop scales its trim to keep them there
+#define DISC_RPM_BAND       0.05f    // the shutter opens once the disc has read within 5 % of DISC_RPM ...
+#define DISC_SETTLE_MS      300      // ... for this long without a break, so never on the way up or mid-overshoot
+#define DISC_SPINUP_TIMEOUT_MS 5000  // give up if it has not settled by then
+#define DISC_TACH_INTERVALS 1        // speed is read over this many gaps between pulses. 1 = newest, least lag; use 2 if
+                                     // the reading ripples because the magnets are not evenly spaced
+#define TACH_STALE_US       500000UL // no pulse for this long reads as stopped
 #define DISC_TACH_WAIT_MS   1000     // no pulse at all this long after the ramp = the Hall switch is not reading
 #define TACH_DEBOUNCE_US    10000    // pulses closer than this are noise: at 330 RPM they come 45 ms apart
 #define MOTOR_AMPS_PER_VOLT (1.0f / 1.13f)   // the DRV8874 carrier's current-sense scale
-#define MOTOR_JAM_AMPS      1.3f     // the driver limits at about 1.5 A (R3); this much with the disc slow is a jam
-#define MOTOR_JAM_MS        600
+#define MOTOR_JAM_AMPS      1.3f     // the driver limits at about 1.5 A (R3) ...
+#define MOTOR_JAM_MS        1500     // ... this much for this long with no pulse from the Hall switch is a jam
 #define MOTOR_DUTY_MAX      100      // % PWM: the loop needs up to 83 % on a low battery with stiff bearings
 #define MOTOR_RAMP_MS       1500
 #define MOTOR_RUN_MS        2500     // keep spinning this long after the shutter closes; set from the disc test

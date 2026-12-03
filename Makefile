@@ -1,5 +1,5 @@
 # Project verbs. Run `make` with no target to list them.
-.PHONY: help sim sim-locked embed demo-sync qr test lint telemetry-up telemetry-down bridge cad drawing arch bom model docs clean
+.PHONY: help sim sim-locked embed demo-sync qr test firmware-test lint telemetry-up telemetry-down bridge cad drawing arch bom model docs clean
 
 PY ?= python3
 
@@ -10,6 +10,7 @@ help:
 	@echo "  make demo-sync  re-copy dashboard/index.html into docs/demo/ for the GitHub Pages demo"
 	@echo "  make qr         QR code for the dashboard URL, printed and saved to docs/images/demo_qr.* (URL=... OUT=...)"
 	@echo "  make test       API contract test against the simulator (pytest)"
+	@echo "  make firmware-test  the firmware built for a PC, run through whole feedings on simulated hardware (needs g++)"
 	@echo "  make lint       ruff check on the Python"
 	@echo "  make telemetry-up   InfluxDB + Grafana in Docker: http://localhost:3000 (admin/admin)"
 	@echo "  make telemetry-down stop them (data stays in the Docker volumes)"
@@ -43,6 +44,13 @@ qr:
 
 test:
 	$(PY) -m pytest -q tests
+
+# ARDUINOJSON=<folder> uses a copy you already have; otherwise the pinned version is cloned from GitHub.
+FW_BUILD ?= /tmp/afd-firmware-test
+firmware-test:
+	BUILD_DIR=$(FW_BUILD) tests/firmware/run.sh
+	BUILD_DIR=$(FW_BUILD) PLANT=early tests/firmware/run.sh
+	BUILD_DIR=$(FW_BUILD) PLANT=windup tests/firmware/run.sh
 
 lint:
 	ruff check software/sim software/tools software/telemetry cad/scripts docs tests

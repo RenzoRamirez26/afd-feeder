@@ -5,6 +5,7 @@
 #if SIMULATE_HARDWARE
 
 #include "hal.h"
+#include "tach.h"
 
 namespace {
   float    hopperGrams   = 2800.0f;  // what is really in the hopper; the firmware only has its own count
@@ -19,13 +20,14 @@ namespace {
   // Disc: the motor model of docs/model/disc_drive.py at mid bearing drag. Volts = offset + per-RPM * speed.
   float    discRpm       = 0.0f;
   float    motorVolts    = 0.0f;
+  uint32_t tachEdge[DISC_TACH_INTERVALS + 1] = {0};   // pulse times as the real Hall switch would give them (tach.h)
   uint32_t discPulses    = 0;
   float    pulseTurns    = 0.0f;
   bool     discJam       = false;    // Serial 'd': the disc is held; the driver sits at its current limit
   bool     tachDead      = false;    // Serial 't': the Hall switch is unplugged; the disc still turns
   const float DISC_TAU_S = 0.14f;    // disc inertia over the motor's torque per speed
-  const float FEED_VOLTS_PER_G_S = 0.72f / 176.0f;   // a round leaving at 176 g/s costs 0.72 V of drive
-  const float RELEASE_G_PER_S = 176.0f; // how fast the open shutter empties the tray: 123 g in 0.7 s (model; measure)
+  const float FEED_VOLTS_PER_G_S = 1.37f / 332.0f;   // a round leaving at 332 g/s costs 1.37 V of drive
+  const float RELEASE_G_PER_S = 332.0f; // how fast the open shutter empties the tray: 123 g in 0.37 s (model; measure)
   const float NOISE_G      = 0.012f; // HX711 rms noise, 1 kg cell
 
   float noise() { return ((random(-1000, 1001)) / 1000.0f) * NOISE_G * 1.7f; }
@@ -46,8 +48,8 @@ void  hal_shutter(bool open) { shutterOpen = open; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
 void hal_motorForward(bool) {}
-uint32_t hal_discPulses() { return tachDead ? 0 : discPulses; }
-float hal_discRpm() { return tachDead ? 0.0f : discRpm; }
+uint32_t hal_discPulses() { return discPulses; }
+float hal_discRpm() { return tachDead ? 0.0f : tachRpm(tachEdge, discPulses, lastTickMs * 1000UL); }
 float hal_motorAmps() {             // (volts - back-EMF) / winding resistance, capped by the driver
   float amps = (motorVolts - DISC_VOLTS_PER_RPM * discRpm) / 2.18f;
   return constrain(amps, 0.0f, 1.47f);
@@ -101,8 +103,16 @@ void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
   float settle = (motorVolts - DISC_VOLTS_OFFSET - FEED_VOLTS_PER_G_S * leaving) / DISC_VOLTS_PER_RPM;
   if (discJam || settle < 0) settle = 0;
   discRpm += (settle - discRpm) * min(1.0f, dt / DISC_TAU_S);
-  pulseTurns += discRpm / 60.0f * dt * DISC_MAGNETS;
-  while (pulseTurns >= 1.0f) { pulseTurns -= 1.0f; discPulses++; }
+  float turned = discRpm / 60.0f * dt * DISC_MAGNETS;   // pulses' worth of turning in this tick
+  pulseTurns += turned;
+  while (pulseTurns >= 1.0f) {                           // a magnet passed the switch part-way through the tick
+    pulseTurns -= 1.0f;
+    uint32_t us = nowMs * 1000UL - (uint32_t)(pulseTurns / turned * dt * 1.0e6f);
+    if (tachDead) continue;                              // unplugged: the disc turns, no pulse arrives
+    for (int i = 0; i < DISC_TACH_INTERVALS; i++) tachEdge[i] = tachEdge[i + 1];
+    tachEdge[DISC_TACH_INTERVALS] = us;
+    discPulses++;
+  }
 
   // 7 days full-to-empty at idle; motors multiply the drain while running
   float drain = (8.4f - 6.0f) / (7.0f * 86400.0f) * dt * (motorDuty > 0 ? 40 : 1);

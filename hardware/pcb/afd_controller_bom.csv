@@ -2,12 +2,11 @@ Ref,Value,Footprint,Description
 U1,ESP32 DevKit V1 (30-pin),esp32,"Controller. Plugs into two 1x15 female headers, 25.4 mm apart"
 U6,TMC2208 StepStick (A4988 fallback),stepstick,NEMA 17 driver. TMC2208 runs from 4.75 V; A4988/DRV8825 need VMOT >= 8 V
 U2,DS3231 RTC module (ZS-042),hdr1x6,Real-time clock with CR2032 backup; I2C pull-ups are on the module
-U4,MP1584EN buck module (set to 5.0 V),buck,"6-8.4 V in, 5 V out to the DevKit VIN pin. Trim to 5.0 V before fitting"
+U4,Pololu D24V22F5 regulator (item 2858),regulator,"6-8.4 V in, 5 V out (2.5 A) to the DevKit VIN pin and the servo. EN is left open: the module enables itself"
 U5,HX711 module (MCU side),hdr1x4,"Weigh tray scale amplifier (LC1, 1 kg bar cell). Load cell wires (E+ E- A- A+) go to the module's other edge"
 U8,Pololu DRV8874 carrier (item 4035),drv8874,"Disc motor driver: H-bridge, 2.1 A continuous, current limit and current sense. PMODE low = phase/enable mode"
 Q2,IRF9540N,to220,"P-MOSFET reverse-polarity protection (drain to battery, source to load)"
-F1,"Fuse 3 A (5x20 mm, clips)",fuse5x20,Battery fuse
-SW1,Power switch (SPST),hdr1x2,"Panel switch via 2-pin header, or bridge the header"
+SW1,Power switch (SPST),hdr1x2,"Bridge this header: the panel switch is in the battery's lead, before J1. (Or wire a second switch here)"
 R1,100k,res_axial,"Battery divider, top"
 R2,33k,res_axial,"Battery divider, bottom (matches BATTERY_DIVIDER 133/33 in config.h)"
 R3,10k,res_axial,"Sets the driver's current limit: halves VREF (3.3 V through the carrier's 10 k), so about 1.5 A"
@@ -22,7 +21,7 @@ C2,100uF 16V,cap_radial,Bulk cap at the buck input / motor
 C3,10uF 16V,cap_radial,5 V rail cap
 C4,100nF,cap_ceramic,ADC filter
 C5,100nF,cap_ceramic,Hall input filter
-J1,Battery 2S (screw 5.08),screw2,"Two 18650 in series, 6.0-8.4 V, through the pack's BMS"
+J1,Battery 2S (screw 5.08),screw2,"Two 18650 in series with their own protection board, 6.0-8.4 V, through the inline 3 A fuse and the panel switch"
 J2,Disc motor (screw 5.08),screw2,DC gear motor for the spinning disc; the firmware sets its direction
 J7,Disc Hall sensor (JST-XH 3),hdr1x3,"A3144 under the disc gear, four magnets a turn; active LOW"
 J3,NEMA 17 (JST-XH 4),hdr1x4,Stepper coils; swap one pair if it turns the wrong way

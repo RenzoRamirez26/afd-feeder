@@ -45,7 +45,7 @@ SANS = "'IBM Plex Sans', 'Segoe UI', Helvetica, Arial, sans-serif"
 DRAWIO_MONO = "Consolas"
 
 TITLE = "Automated Food Dispenser System Architecture"
-SUBTITLE = "Doc No. AFD-002  ·  Rev. C  ·  2026-12-03  ·  Prepared by Lorenzo"
+SUBTITLE = "Doc No. AFD-002  ·  Rev. D  ·  2026-12-03  ·  Prepared by Lorenzo"
 
 # ----------------------------------------------------------------- data --
 
@@ -69,10 +69,10 @@ PANELS = [  # Rev. B: the rod layout (cad/layout/rod_feeder.py). Item numbers fo
         (74, "four modules pinned to it", "n"),
         (98, "cables run inside the rod", "s")]),
     ("power", 55, 300, 190, 150, "POWER", [
-        (42, "BAT1 battery, 2 × 18650", "n"),
-        (58, "U3 protection board, fuse", "n"),
+        (42, "BAT1 battery pack, 2 × 18650", "n"),
+        (58, "its own protection; F1 3 A fuse", "n"),
         (74, "SW1 switch, charging port", "n"),
-        (90, "U4 buck regulator, 5 V", "n"),
+        (90, "U4 regulator, 5 V", "n"),
         (114, "out: 5 V to ESP32 and servo,", "s"),
         (128, "battery rail to the motors", "s")]),
     ("control", 330, 220, 230, 150, "CONTROL", [

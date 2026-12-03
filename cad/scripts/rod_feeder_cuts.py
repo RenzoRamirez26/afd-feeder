@@ -113,7 +113,12 @@ def main():
         "BAY_DEPTH",
         "PORT_Y",
         "PORT_DROP",
+        "SWITCH_Y",
         "SWITCH_DROP",
+        "SWITCH",
+        "SWITCH_BUMP",
+        "SWITCH_HOOD",
+        "JACK",
         "HOOD",
         "BAY_INSIDE_H",
         "BATTERY",
@@ -130,6 +135,7 @@ def main():
         B=cut(parts, bd.Plane.XZ, -45, (0, 2)),
         K=cut(parts, bd.Plane.XZ, -rf.BAY_DEG, (0, 2)),
         P=cut(parts, bd.Plane.XZ.offset(-rf.PORT_Y), -rf.BAY_DEG, (0, 2)),
+        S=cut(parts, bd.Plane.XZ.offset(-rf.SWITCH_Y), -rf.BAY_DEG, (0, 2)),
         H=cut(parts, bd.Plane.XZ.offset(-rf.HALL_AT[1]), -rf.BAY_DEG, (0, 2)),
         C=cut(parts, bd.Plane.XY.offset(z_wheel), 0, (0, 1)),
         D=cut(parts, bd.Plane.XY.offset(z_tray), 0, (0, 1)),
@@ -139,7 +145,7 @@ def main():
     print(f"print fit: {len(printed)} printed parts,", f"DO NOT FIT: {misfits}" if misfits else "all fit the Form 3L")
     path = ROOT / "cad" / "previews" / "_rod_feeder_cuts.json"
     path.write_text(json.dumps(data))
-    for k in "ABKPHCD":
+    for k in "ABKPSHCD":
         print(f"cut {k}: {len(data[k])} faces from {len({f['label'] for f in data[k]})} parts")
     print(f"wrote {path}")
 

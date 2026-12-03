@@ -161,6 +161,31 @@ def report(stack, hang, got, margin):
     (HERE.parent / "previews" / "_fit_test.json").write_text(json.dumps(note))  # read by rod_feeder_sheet.py
 
 
+def liner(plant=None):
+    """The optional mouth liner (not part of the fit test): one cup, standing in the funnel at 135 deg."""
+    cup, inside = rf.mouth_liner(Z + 14, grow=0.4 if plant == "fat" else 0.0)
+    place = lambda shape: rf.turned(shape.translate((rf.PORT_R, 0, 0)), 135)  # noqa: E731
+    return rf.part(place(cup), f"mouth_liner_{rf.LINER_D:.0f}", "Metering"), place(inside)
+
+
+def check_liner(cup, inside):
+    """Stops the build unless the liner drops into a funnel, leaves room for a round, and keeps the funnel's slope."""
+    kit = rf.Kit()
+    rf.rod_parts(kit)
+    fixed, weighed, m = rf.metering_parts(kit)
+    by = {p.label: p for p in kit.cut(fixed + weighed)}
+    assert abs(m["funnel_z"] - (Z + 14)) < 1e-6, "the liner is drawn at the wrong height"
+    both = cup & by["weigh_tray"]
+    assert (both.volume if both is not None else 0.0) < 1e-2, "the liner does not drop into the funnel"
+    assert cup.distance(by["weigh_tray"]) < 0.01, "the liner does not seat on the funnel's cone"
+    assert cup.distance(by["shutter"]) >= rf.GAPS["funnel mouths to the shutter"] - 0.01, "the liner rubs the shutter"
+    grams = 4 * inside.volume / 1000 * rf.BULK_DENSITY
+    need = rf.PORTION_G + 13.0  # a round plus one 45 deg turn of the wheel (12.4 g, from the feeder's build)
+    assert grams >= need, f"with liners the tray holds {grams:.0f} g, less than a round plus one turn ({need:.0f} g)"
+    assert len(cup.solids()) == 1 and "does not fit" not in rf.print_fit(cup), "the liner is not one printable piece"
+    return grams
+
+
 def prove_check_fails():
     try:
         check(*pieces(plant="rub"))
@@ -168,6 +193,12 @@ def prove_check_fails():
         print(f"  planted fault 'rub' caught: {str(err)[:120]}")
     else:
         raise SystemExit("planted fault 'rub' was NOT caught: the check is blind")
+    try:
+        check_liner(*liner(plant="fat"))
+    except AssertionError as err:
+        print(f"  planted fault 'fat' caught: {str(err)[:120]}")
+    else:
+        raise SystemExit("planted fault 'fat' was NOT caught: the liner check is blind")
 
 
 def group(parts, label, turn, move=(0.0, 0.0, 0.0), spread=0.0):
@@ -186,6 +217,9 @@ def fit_test():
     stack, hang, hidden = pieces()
     got, margin = check(stack, hang, hidden)
     report(stack, hang, got, margin)
+    cup, inside = liner()
+    grams = check_liner(cup, inside)
+    print(f"  OPTION {cup.label}: {cup.volume / 1000:.0f} cm3 each, four needed; with them the tray holds {grams:.0f} g")
     prove_check_fails()
     stack = stack + hidden["screws"]
     both = bd.Compound(children=[group(stack, "wheel_stack", STACK_TURN), group(hang, "shutter_stack", TRAY_TURN, SHIFT)])
@@ -217,9 +251,16 @@ PIECES = ("fit_housing", "fit_wheel_floor", "fit_wheel", "fit_top_plate", "fit_t
 for _name in PIECES:  # one model each, so each can be exported as its own STL
     globals()[_name] = one_piece(_name)
 
+
+@model
+def mouth_liner():
+    """The optional liner on its own, mouth down at the origin, as it prints."""
+    return rf.part(rf.mouth_liner(0.0)[0], f"mouth_liner_{rf.LINER_D:.0f}", "Metering")
+
 if __name__ == "__main__":
     fit_test()
     fit_test_apart()
     OUT.mkdir(parents=True, exist_ok=True)
     for name in PIECES:
         globals()[name]().export(str(OUT / f"{name}.stl"), tolerance=0.02)
+    mouth_liner().export(str(OUT / f"mouth_liner_{rf.LINER_D:.0f}.stl"), tolerance=0.02)

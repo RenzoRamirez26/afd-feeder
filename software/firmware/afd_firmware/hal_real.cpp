@@ -5,6 +5,7 @@
 #if !SIMULATE_HARDWARE
 
 #include "hal.h"
+#include "tach.h"
 #include <HX711.h>
 #include <RTClib.h>
 #include <Wire.h>
@@ -20,14 +21,14 @@ namespace {
   bool   stepperOn = false;
   int8_t lastDir   = 0;
 
-  // Disc tachometer: the time of each of the last DISC_MAGNETS + 1 pulses, newest last.
-  volatile uint32_t tachEdge[DISC_MAGNETS + 1] = {0};
+  // Disc tachometer: the time of each of the last DISC_TACH_INTERVALS + 1 pulses, newest last (see tach.h).
+  volatile uint32_t tachEdge[DISC_TACH_INTERVALS + 1] = {0};
   volatile uint32_t tachCount = 0;
   void IRAM_ATTR onTach() {
     uint32_t now = micros();
-    if (tachCount && now - tachEdge[DISC_MAGNETS] < TACH_DEBOUNCE_US) return;
-    for (int i = 0; i < DISC_MAGNETS; i++) tachEdge[i] = tachEdge[i + 1];
-    tachEdge[DISC_MAGNETS] = now;
+    if (tachCount && now - tachEdge[DISC_TACH_INTERVALS] < TACH_DEBOUNCE_US) return;
+    for (int i = 0; i < DISC_TACH_INTERVALS; i++) tachEdge[i] = tachEdge[i + 1];
+    tachEdge[DISC_TACH_INTERVALS] = now;
     tachCount = tachCount + 1;
   }
 
@@ -94,15 +95,12 @@ void hal_motorForward(bool forward) { digitalWrite(PIN_MOTOR_DIR, forward ? HIGH
 uint32_t hal_discPulses() { return tachCount; }
 
 float hal_discRpm() {
-  uint32_t edge[DISC_MAGNETS + 1], count;
+  uint32_t edge[DISC_TACH_INTERVALS + 1], count;
   noInterrupts();
-  for (int i = 0; i <= DISC_MAGNETS; i++) edge[i] = tachEdge[i];
+  for (int i = 0; i <= DISC_TACH_INTERVALS; i++) edge[i] = tachEdge[i];
   count = tachCount;
   interrupts();
-  if (count < 2 || micros() - edge[DISC_MAGNETS] > 500000UL) return 0.0f;   // stopped, or no pulse yet
-  uint32_t n = min<uint32_t>(count - 1, DISC_MAGNETS);                        // intervals in hand, up to one turn
-  uint32_t span = edge[DISC_MAGNETS] - edge[DISC_MAGNETS - n];
-  return span ? 60.0e6f * n / DISC_MAGNETS / span : 0.0f;
+  return tachRpm(edge, count, micros());
 }
 
 float hal_motorAmps() {

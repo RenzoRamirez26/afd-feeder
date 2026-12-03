@@ -20,7 +20,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 OUT = Path(__file__).resolve().parent / "output"
 
 DOC_NO = "AFD-001"
-REV = "E"
+REV = "F"
 DATE = "2026-12-03"
 AUTHOR = "Lorenzo"
 TITLE = "Automated Food Dispenser"
@@ -36,6 +36,9 @@ REVISIONS = [
                 "protection board, fuse and charging port in a sealed bay; all printed parts in resin (Form 3L)", AUTHOR],
     ["E", DATE, "Named parts for the disc motor, its driver, the wheel motor, the servo and the load cell. The disc's "
                 "speed is measured (Hall switch, four magnets) and held by the firmware; funnel mouths 24 mm", AUTHOR],
+    ["F", DATE, "Named power parts: a battery pack with its own protection (no separate protection board), Pololu "
+                "regulator, inline 3 A fuse, sealed toggle switch, charging jack. Funnel mouths 28 mm, with optional "
+                "24 mm liners. Load cell and servo entries corrected from the makers' drawings", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -74,25 +77,32 @@ SECTIONS = [
         ["3.3", "Home-position sensor", "A3144 Hall switch in the top plate + 6 x 3 mm N52 magnets in the wheel", "1 + 8", "S1"],
         ["3.4", "Wheel gears", "Printed, module 1.5: 36-tooth pinion on the gearbox shaft, 125-tooth rim gear on "
                                "the feed wheel (3.47:1)", "1 + 1", "-"],
-        ["3.5", "Shutter servo", "FEETECH FS90MG micro servo (metal gear, 180 degrees, 21-tooth spline) with the "
-                                 "horn from its bag. A printed 18 mm arm screws to that horn and turns the shutter "
-                                 "45 degrees through a 54 mm link", "1", "M3"],
+        ["3.5", "Shutter servo", "FEETECH FS90MG micro servo (metal gear, 180 degrees) with a single-arm horn that "
+                                 "fits it: the spline has 20 or 21 teeth by batch, and FEETECH's own sheet lists no horns "
+                                 "in the bag, so buy from a seller that includes them. A printed 18 mm arm screws to "
+                                 "the horn and turns the shutter 45 degrees through a 54 mm link", "1", "M3"],
         ["3.6", "Link pivots", "M2 shoulder screws or 3 mm pins at both ends of the shutter link", "2", "-"],
     ]),
     ("4. Power", [
-        ["4.1", "Battery", "Two branded 18650 cells (Samsung, LG, Molicel) in series, 7.4 V nominal", "2", "BAT1"],
-        ["4.2", "Protection / charge", "2S BMS board + 2S charger (TP4056 is single-cell only)", "1", "U3"],
-        ["4.3", "Voltage regulator", "Buck converter 6 to 8.4 V in, 5 V out (logic); 3.3 V from ESP32 board", "1", "U4"],
-        ["4.4", "Power switch", "Sealed, panel mount, 12 mm thread; faces sideways below the charging port, under the hood", "1",
-         "SW1"],
-        ["4.5", "Fuse holder + fuse", "Inline, sized to motor stall current", "1", "F1"],
-        ["4.6", "Charging port", "DC barrel jack 5.5 x 2.1 mm, panel mount, with a rubber cap; faces sideways under a hood "
-                                 "near the top of the electronics bay. Charge with an 8.4 V (2S) lithium-ion charger", "1", "J6"],
+        ["4.1", "Battery", "Tenergy AT31004: two 18650 cells in series, 7.4 V, 2600 mAh, 5 A, with its own protection "
+                           "board (over-charge, over-discharge, over-current); 67 x 37 x 21 mm, bare leads", "1", "BAT1"],
+        ["4.2", "Charger", "8.4 V (2S) lithium-ion charger, 1 A or less, with a barrel plug that fits the charging port. "
+                           "There is no separate protection board: the pack has one", "1", "-"],
+        ["4.3", "Voltage regulator", "Pololu D24V22F5 (item 2858): 5 V, 2.5 A, from 5.3 V up; five pins in a row. "
+                                     "3.3 V comes from the ESP32 board", "1", "U4"],
+        ["4.4", "Power switch", "Honeywell 1TL1-2 (MS24523-22): sealed metal toggle, two positions, stays where it is "
+                                "put; 15/32 in bushing, screw terminals. With a sealing washer for its nut. Faces "
+                                "sideways under its own hood", "1", "SW1"],
+        ["4.5", "Fuse holder + fuses", "Littelfuse 0FHM0003ZXJT-F5 inline holder for MINI blade fuses, in the battery's "
+                                       "positive lead, with 3 A fuses (it ships with 5 A: keep that as a spare for "
+                                       "the bench)", "1 + 3", "F1"],
+        ["4.6", "Charging port", "Switchcraft 721AU panel-mount DC barrel jack in an 8 mm hole, with a rubber cap; faces "
+                                 "sideways under a hood. Check its pin size against the charger's plug", "1", "J6"],
     ]),
     ("5. Sensing", [
         ["5.1", "Load cell", "Bar type, 1 kg, 4-wire, 80 x 12.7 x 12.7 mm (Adafruit 4540 or equal); carries the weigh "
-                             "tray and weighs every round. Hole patterns vary by seller: the mounts take M4 or M5 "
-                             "threads, 10 or 15 mm apart. There is no hopper scale", "1", "LC1"],
+                             "tray and weighs every round. Two holes at each end, 5 and 20 mm in: an M4 pair at one "
+                             "end, an M5 pair at the other. There is no hopper scale", "1", "LC1"],
         ["5.2", "Load cell amplifier", "HX711 module, 3.3 V supply", "1", "U5"],
     ]),
     ("6. Rigging & suspension", [
@@ -130,13 +140,16 @@ SECTIONS = [
                         "build uses a metal tube", "3", "-"],
         ["10.2", "Hopper, lid, fill cap", "191 x 296 mm ring round the rod, 7.0 L to the refill mark, sloped floor "
                                           "with four 10 degree slots", "3", "-"],
-        ["10.3", "Metering housing", "232 mm, four 30 mm holes with spouts, hub, pinion bay, cable chase", "1", "-"],
+        ["10.3", "Metering housing", "232 mm, four 34 mm holes with spouts, hub, pinion bay, cable chase", "1", "-"],
         ["10.4", "Top plate with both bays", "Cable channel, four inlet slots, sealed tubs for the wheel motor "
-                                             "and for the board with the battery above it; hooded port housing; lids", "3", "-"],
+                                             "and for the board with the battery above it; a hood for the port and one "
+                                             "for the switch, with the switch's pocket; lids", "3", "-"],
         ["10.5", "Feed wheel and wheel floor", "8 pockets of 3.1 g, 20 mm thick, 125-tooth rim gear; floor with "
                                                "four outlet slots", "2", "-"],
-        ["10.6", "Weigh tray, shutter, link, arm", "Four funnels with 24 mm mouths on one load cell; shutter ring "
+        ["10.6", "Weigh tray, shutter, link, arm", "Four funnels with 28 mm mouths on one load cell; shutter ring "
                                                    "hung under the tray; the arm screws to the servo's horn", "4", "-"],
+        ["10.6a", "Mouth liners (optional)", "A cup that drops into each funnel and makes its mouth 24 mm, for a slower "
+                                             "release if feed lands short. Not counted in the 25", "4", "-"],
         ["10.7", "Spreader", "240 mm disc, hub cone, six curved vanes and the sleeve in one part; sleeve gear", "2", "-"],
         ["10.8", "Base", "Housing, cover, motor plate with the Hall switch's pedestal", "3", "-"],
         ["10.9", "Small parts", "Wheel pinion, disc pinion, two spacers on the rod", "4", "-"],
@@ -159,7 +172,9 @@ NOTES = """<b>Notes</b><br/>
 from each refill: always refill to the same mark.<br/>
 5. The disc's speed is measured and held by the firmware. One round carries off as much angular momentum as the disc
 holds, so a fixed duty cannot keep the speed (docs/model/RESULTS.md, section 6).<br/>
-6. The battery, protection board, regulator, switch, fuse holder and charging port are not yet chosen parts.<br/>
+6. The switch's body, the fuse holder's and the charging jack's were not read from a clean drawing: measure them
+before printing the top plate. If the bearings prove stiff (over 100 mN·m), R3 on the controller board goes to 22 kΩ
+and the fuse to 5 A (docs/model/RESULTS.md, section 6).<br/>
 7. Add 10 to 15% spare on fasteners and consumables when ordering.
 """
 
