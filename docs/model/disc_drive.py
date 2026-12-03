@@ -2,9 +2,10 @@
 
     python3 docs/model/disc_drive.py     # prints the tables; feed_model.py puts them in RESULTS.md
 
-Why this exists: one round carries off about as much angular momentum as the whole disc holds, and battery volts
-and bearing drag both change the speed a fixed duty gives. This steps the disc through a round, 1 ms at a time,
-with a fixed duty, with the duty scaled by battery volts, and with the firmware's loop.
+Why this exists: one round carries off about as much angular momentum as the printed disc holds (a third of it with
+the steel ring bolted under), and battery volts and bearing drag both change the speed a fixed duty gives. This
+steps the disc through a round, 1 ms at a time, with a fixed duty, with the duty scaled by battery volts, and with
+the firmware's loop.
 
 firmware_round() follows afd_firmware.ino step for step: the same constants from config.h, a control pass every
 20 ms, whole-percent duty, a speed reading built from Hall pulses the way tach.h builds it (nothing until the second
@@ -75,10 +76,11 @@ def _plant_step(w, duty, vbat, drag, flow, inertia, dt):
 def simulate(mode, vbat, drag, release_s, duty0, target, dt=1e-3):
     """One round with no speed loop: ramp up, release the feed over release_s, run on. Rows of (t, rpm, amps, flow).
 
-    mode "open" holds duty0; "ff" scales it by battery volts. The shutter opens a second after the ramp.
+    mode "open" holds duty0; "ff" scales it by battery volts. The shutter opens 2.5 s after the ramp, by when the
+    disc with its ring has settled.
     """
     assert mode in ("open", "ff"), "the loop's rounds are firmware_round()"
-    ramp, t_open = FW["MOTOR_RAMP_MS"] / 1000, FW["MOTOR_RAMP_MS"] / 1000 + 1.0
+    ramp, t_open = FW["MOTOR_RAMP_MS"] / 1000, FW["MOTOR_RAMP_MS"] / 1000 + 2.5
     kg_s = P.round_grams / 1000 / release_s
     w = t = 0.0
     out = []
@@ -220,9 +222,11 @@ def results(target=None):
     # what the firmware does when an estimate is wrong: stiffer bearings, a heavier rotor, a dead sensor
     volts = (P.battery_low, P.battery_full)
     r.drag_ok = [d for d in (0.15, 0.17, 0.20, 0.30) if all(firmware_round(v, d, r.release).t_open for v in volts)]
-    heavy = [firmware_round(v, d, r.release_fast, inertia=2.0) for v, d in corners]
-    r.heavy_ok = all(run.t_open is not None for run in heavy)
-    r.heavy_land = span([_summary(run.rows)[1] for run in heavy if run.t_open is not None])
+    bare_j = fm.printed_disc_inertia() / J  # the flywheel ring left off
+    bare = [firmware_round(v, d, rel, inertia=bare_j) for v, d in corners for rel in feeds]
+    r.bare_ok = all(run.t_open is not None for run in bare)
+    r.bare_land = span([_summary(run.rows)[1] for run in bare if run.t_open is not None])
+    r.bare_low = min(_summary(run.rows)[0] for run in bare if run.t_open is not None)
     span_of = lambda runs: span([_summary(run.rows)[1] for run in runs if run.t_open is not None])  # noqa: E731
     r.stiff_land = span_of([firmware_round(v, fm.STIFF_DRAG, rel) for v in volts for rel in feeds])
     limit, r.high_limit = P.current_limit, 3.3 * 22 / 32 / 1.13  # R3 = 22 k: VREF 2.27 V over 1.13 V per amp
@@ -250,5 +254,5 @@ if __name__ == "__main__":
     print(f"spin-up peak {out.peak_rpm:.0f} RPM; shutter opens after {out.open_s[0]:.2f} to {out.open_s[1]:.2f} s")
     print(f"rounds cancelled in the table: {out.cancelled}")
     print(f"still throws at bearing drag of (N m): {out.drag_ok}; stall torque at the limit {out.stall_torque:.2f} N m")
-    print(f"rotor counted as a second disc: ok={out.heavy_ok}, lands {out.heavy_land[0]:.2f} to {out.heavy_land[1]:.2f} m")
+    print(f"without the ring: ok={out.bare_ok}, lands {out.bare_land[0]:.2f} to {out.bare_land[1]:.2f} m, low {out.bare_low:.0f}")
     print(f"dead Hall switch: ok={out.dead_ok}, lands {out.dead_land[0]:.2f} to {out.dead_land[1]:.2f} m")

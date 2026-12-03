@@ -2,7 +2,7 @@
 
 Rev A of the board had two scale sockets and no servo header while the firmware had moved to one scale and a
 servo. Rev C adds the disc's driver, its current sense and the Hall switch that reads the disc's speed. Rev D gives
-the driver's socket Pololu's pin order and takes the fuse off the board.
+the driver's socket Pololu's pin order and takes the fuse off the board. Rev E is routed (test_board_routes.py).
 These tests read the board generator, the generated KiCad board and config.h, and fail if they drift apart.
 """
 
@@ -98,8 +98,9 @@ def test_the_disc_driver_limits_current_and_reports_it():
     assert driver["EN"] == "MOTOR_PWM" and driver["PH"] == "MOTOR_DIR" and driver["SLEEP"] == "MOTOR_SLEEP"
     assert driver["PMODE"] == "GND", "PMODE low selects phase/enable: duty maps straight to motor voltage"
     assert {driver["OUT1"], driver["OUT2"]} == {net for _, _, net in parts["J2"][1]} == {"MOTOR_A", "MOTOR_B"}
-    assert parts["R3"][0] == "10k" and [net for _, _, net in parts["R3"][1]] == [driver["VREF"], "GND"]
-    assert [net for _, _, net in parts["R7"][1]] == [driver["CS"], "MOTOR_CS"]
+    # a resistor has no polarity: which pad takes which net is the layout's choice
+    assert parts["R3"][0] == "10k" and {net for _, _, net in parts["R3"][1]} == {driver["VREF"], "GND"}
+    assert {net for _, _, net in parts["R7"][1]} == {driver["CS"], "MOTOR_CS"}
     assert [net for _, _, net in parts["J7"][1]] == ["3V3", "GND", "DISC_TACH"]
     assert [net for _, _, net in parts["R8"][1]] == ["3V3", "DISC_TACH"], "the Hall switch is open-collector"
 
@@ -145,4 +146,4 @@ def test_the_generated_board_matches_its_generator():
             seen[ref] = {num: net or None for num, net in pads}
     want = {ref: {num: net for num, _, net in pins} for ref, _, _, pins, _ in gen.PARTS}
     assert seen == want
-    assert '(rev "D")' in text and "HX2_" not in text and "Q1_GATE" not in text and "BAT_F" not in text
+    assert '(rev "E")' in text and "HX2_" not in text and "Q1_GATE" not in text and "BAT_F" not in text

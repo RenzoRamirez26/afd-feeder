@@ -251,6 +251,7 @@
         <div class="stat-row"><span class="label">Next scheduled</span><span class="value" x-text="ready ? fmtUntil(status.nextDispense) : '–'"></span></div>
         <div class="stat-row"><span class="label">Portion</span><span class="value" x-text="status.portionGrams != null ? status.portionGrams.toFixed(0) + ' g last round' : '–'"></span></div>
         <div class="stat-row"><span class="label">Disc speed</span><span class="value" :class="ready && status.discTargetRpm && status.discRpm != null && Math.abs(status.discRpm - status.discTargetRpm) > 0.1 * status.discTargetRpm ? 'warn' : ''" x-text="status.discRpm != null ? status.discRpm.toFixed(0) + ' of ' + status.discTargetRpm + ' RPM' : (ready && status.discTargetRpm ? 'not measured yet' : '–')"></span></div>
+        <div class="stat-row"><span class="label">Tray emptied in</span><span class="value" x-text="status.releaseMs != null ? (status.releaseMs / 1000).toFixed(1) + ' s' : (ready && status.discRpm != null ? 'not seen to empty' : '–')"></span></div>
         <div class="stat-row"><span class="label">Feed left</span><span class="value" :class="status.refillNeeded ? 'warn' : ''" x-text="ready && status.feedingsLeft != null ? status.feedingsLeft + ' feedings' : '–'"></span></div>
         <div class="stat-row"><span class="label">Refill by</span><span class="value" x-text="ready ? fmtDay(status.refillBy) : '–'"></span></div>
         <div class="stat-row"><span class="label">Last refill</span><span class="value" x-text="ready && status.lastRefill ? fmtDay(status.lastRefill) : 'not recorded'"></span></div>
@@ -649,7 +650,7 @@ document.addEventListener("alpine:init", function () {
               if (d - now < best) { best = d - now; next = d.toISOString(); }
             });
             return { sim: true, time: now.toISOString(), levelPct: this.grams / this.full * 100, hopperGrams: this.grams, hopperFullGrams: this.full, lastRefill: null, trayGrams: 0, roundGrams: 123,
-              lastDispense: this.last, nextDispense: next, portionGrams: 123, discRpm: 166, discTargetRpm: 165, battery: 7.9, batteryLow: false, rtcSynced: true,
+              lastDispense: this.last, nextDispense: next, portionGrams: 123, discRpm: 166, discTargetRpm: 165, releaseMs: 600, battery: 7.9, batteryLow: false, rtcSynced: true,
               dispensing: Date.now() < this.busyUntil, phase: "demo", lastError: null, schedule: this.schedule,
               roundsLeft: 0, feedingsLeft: Math.floor(this.grams / 369), refillBy: null,
               refillNeeded: this.grams < 1107, refillNote: this.grams < 1107 ? "Top up soon (demo)" : null };

@@ -78,7 +78,13 @@
 // Shutter servo: pulse widths for closed and open. The horn swings 91 degrees; set both on the bench.
 #define SERVO_CLOSED_US     1000
 #define SERVO_OPEN_US       2000
-#define RELEASE_MS          2500     // shutter open this long with the disc at speed; four 28 mm mouths empty in under 0.5 s
+#define RELEASE_MS          2500     // the longest the shutter stays open; four 28 mm mouths empty in under 0.5 s
+#define RELEASE_ON_WEIGHT   1        // 1 = close the shutter once the tray reads empty; 0 = always wait RELEASE_MS
+#define TRAY_GONE_GRAMS     12.0f    // "empty" while the disc runs: a tenth of a round, because the reading shakes then
+#define TRAY_GONE_READS     3        // ... on this many readings in a row (the HX711 gives 10 a second with its
+                                     // RATE pad low, as most modules ship; one set to 80 a second needs about 12)
+#define SHUTTER_CLEAR_MS    300      // then this long for the last pellets to fall clear of the shutter
+#define RELEASE_MIN_MS      400      // and never sooner than this after it opened
 // Disc speed. One round carries off as much angular momentum as the whole disc holds, and bearing drag and battery
 // volts both move the speed a fixed duty gives, so the firmware measures the disc and holds it (docs/model/disc_drive.py).
 #define DISC_RPM            165      // lands a 2 mm pellet midway to the tank wall with the disc 30 cm up (docs/model)
@@ -93,7 +99,7 @@
 #define DISC_GAIN_VOLTS     7.4f     // battery volts the two gains are set at: the loop scales its trim to keep them there
 #define DISC_RPM_BAND       0.05f    // the shutter opens once the disc has read within 5 % of DISC_RPM ...
 #define DISC_SETTLE_MS      300      // ... for this long without a break, so never on the way up or mid-overshoot
-#define DISC_SPINUP_TIMEOUT_MS 5000  // give up if it has not settled by then
+#define DISC_SPINUP_TIMEOUT_MS 9000  // give up if it has not settled by then (with the ring, bearings at 170 mN.m take 7.4 s)
 #define DISC_TACH_INTERVALS 1        // speed is read over this many gaps between pulses. 1 = newest, least lag; use 2 if
                                      // the reading ripples because the magnets are not evenly spaced
 #define TACH_STALE_US       500000UL // no pulse for this long reads as stopped
@@ -103,7 +109,7 @@
 #define MOTOR_JAM_AMPS      1.3f     // the driver limits at about 1.5 A (R3) ...
 #define MOTOR_JAM_MS        1500     // ... this much for this long with no pulse from the Hall switch is a jam
 #define MOTOR_DUTY_MAX      100      // % PWM: the loop needs up to 83 % on a low battery with stiff bearings
-#define MOTOR_RAMP_MS       1500
+#define MOTOR_RAMP_MS       2500     // long enough for the flywheel ring; it also halves the twist on the hanging line
 #define MOTOR_RUN_MS        2500     // keep spinning this long after the shutter closes; set from the disc test
 #define SETTLE_MS           2000     // let the swing die down before weighing
 #define LOADCELL_SAMPLES    16

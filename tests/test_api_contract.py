@@ -25,7 +25,7 @@ STATUS_FIELDS = {
     "hopperFullGrams": (int, float), "lastRefill": (str, type(None)), "roundGrams": (int, float),
     "portionGrams": (int, float), "trayGrams": (int, float, type(None)), "lastDispense": (str, type(None)),
     "nextDispense": (str, type(None)), "battery": (int, float), "batteryLow": bool,
-    "discRpm": (int, float, type(None)), "discTargetRpm": (int, float),
+    "discRpm": (int, float, type(None)), "discTargetRpm": (int, float), "releaseMs": (int, type(None)),
     "rtcSynced": bool, "dispensing": bool, "phase": (str, type(None)),
     "lastError": (str, type(None)), "schedule": list,
     "roundsLeft": int, "feedingsLeft": int, "refillBy": (str, type(None)), "refillNeeded": bool,

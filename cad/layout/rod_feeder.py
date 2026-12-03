@@ -87,6 +87,12 @@ PIN_Y = 9.0  # the cross pins sit this far off the rod's axis, inside its wall, 
 BASE_R, BASE_H = 85.0, 84.0
 BASE_FACE_Z = 58.0  # the disc motor's face plate: its shaft tip then stops 0.5 mm under the base's cover
 DISC_R, DISC_Z, DISC_FLOOR = 120.0, 88.0, 3.0
+# Flywheel ring: stainless plate, laser cut, under the disc's floor and outside the base. It more than triples the
+# disc's inertia, so a round takes less of its speed (docs/model/disc_drive.py). It can be left off: the firmware's
+# constants work with it and without it.
+FLY_OUT, FLY_IN, FLY_T = 118.0, 100.0, 4.0  # outer radius, inner radius, thickness
+FLY_DENSITY = 8.0  # g/cm3, 304 stainless
+FLY_SCREWS, FLY_BOLT_R = 6, 109.0  # the M3 screws that hold it, and their radius
 CONE_R, CONE_DEG = 60.0, 40.0
 SLEEVE_IN, SLEEVE_OUT = 16.0, 22.5
 VANES, VANE_H, VANE_T = 6, 20.0, 2.4
@@ -611,7 +617,7 @@ def base_parts(kit, plant=None):
     ], brg_z
 
 
-def spreader_parts(brg_z):
+def spreader_parts(kit, brg_z):
     top = DISC_Z + DISC_FLOOR
     cone_h = (CONE_R - SLEEVE_OUT) * math.tan(math.radians(CONE_DEG))
     sleeve_top = top + cone_h + 1.5
@@ -629,6 +635,18 @@ def spreader_parts(brg_z):
     for k in range(4):  # ribs tie the sleeve to the disc under the cone
         body += turned(box(CONE_R - 4 - SLEEVE_OUT + 2, 3, 10, (CONE_R - 4 + SLEEVE_OUT) / 2, 0, DISC_Z), 45 + 90 * k)
     body += at_angles(lambda: vane(top), [20 + 360 / VANES * k for k in range(VANES)])
+    # flywheel ring: it lies against the disc's underside, located by six bosses that stand in its holes. A screw with
+    # a wide washer goes up into each boss (insert glued in from below; the disc's top stays smooth) and clamps it.
+    r_out, r_in, ring_t = FLY_OUT, FLY_IN, FLY_T
+    count, bolt_r = FLY_SCREWS, FLY_BOLT_R
+    ring_at = [30 + 360 / count * k for k in range(count)]
+    boss_h, washer_t = ring_t - 0.2, 0.8
+    assert r_in - BASE_R >= 5 and DISC_R - r_out >= 2, "the flywheel ring does not sit between the base and the disc's rim"
+    body += at_angles(lambda: cyl(4.0, boss_h, DISC_Z - boss_h, bolt_r), ring_at)
+    ring = tube(r_in, r_out, ring_t, DISC_Z - ring_t) - at_angles(lambda: cyl(4.2, ring_t, DISC_Z - ring_t, bolt_r), ring_at)
+    washers = at_angles(lambda: tube(1.7, 6.0, washer_t, DISC_Z - ring_t - washer_t).translate((bolt_r, 0, 0)), ring_at)
+    for k, a in enumerate(ring_at):
+        kit.screw(3, 6, (*pol(bolt_r, a), DISC_Z - ring_t - washer_t), f"screw_ring_{k}", aim="up")
     disc_gear = gear(DISC_GEAR_T, SLEEVE_OUT, GEAR_Z)
     # the disc's speed: magnets in the gear's underside, one drawn over the Hall switch in the base
     root_r = pitch_r(DISC_GEAR_T) - 1.25 * GEAR_M
@@ -649,6 +667,8 @@ def spreader_parts(brg_z):
     return [
         part(body, "spreader", "Spreader"),
         part(disc_gear, "disc_gear", "Spreader"),
+        part(ring, "flywheel_ring", "Bought parts"),
+        part(washers, "flywheel_washers", "Bought parts"),
         *disc_magnets,
         *bearings,
         part(spacer, "rod_spacer", "Rod"),
@@ -997,7 +1017,7 @@ def build(plant=None):
     kit = Kit()
     rod = rod_parts(kit)
     base, brg_z = base_parts(kit, plant)
-    spreader, disc_top = spreader_parts(brg_z)
+    spreader, disc_top = spreader_parts(kit, brg_z)
     fixed, weighed, m = metering_parts(kit)
     hopper, hopper_feed = hopper_parts(kit)
     wz = m["wheel_z"]

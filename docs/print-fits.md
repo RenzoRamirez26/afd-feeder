@@ -21,6 +21,12 @@ All printed parts are resin. Resin does not take press fits, so:
   Screws may go 3 mm into the gearbox face and no deeper.
 - Four 6 x 3 mm magnets are glued into pockets in the underside of the disc's gear, flush, the same pole down on
   all four (an A3144 switches on a south pole: try one against the switch before gluing).
+- The flywheel ring is not printed: it is laser cut from 4 mm stainless steel plate (304), 236 mm across with a
+  200 mm bore and six 8.4 mm holes on a 218 mm circle (`FLY_*` in `cad/layout/rod_feeder.py`). It lies against the
+  underside of the disc. Six bosses, 8 mm across and 3.8 mm tall, stand under the disc and centre it with 0.2 mm of
+  play. Glue an M3 insert, 4 mm long, into each boss from below (drill the boss 4 mm; the hole must not come through
+  the disc's top). Hold the ring with six M3 x 6 screws and 12 mm washers, with thread-locker. Deburr it: the
+  feeder is handled from below. If the ring is left off, cut nothing: the bosses stay and do no harm.
 - The shutter's arm is printed and screws to the servo's own horn with two M2 screws. The horn's holes are not in the
   model: lay the horn on the arm and drill through them.
 - Bearings (6805-2RS) sit in pockets 0.06 mm over size, each open from one side so it can be fitted.

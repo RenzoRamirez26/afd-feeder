@@ -19,12 +19,21 @@ VREF to GND, with SLEEP at 3.3 V), and a current-sense output read on GPIO 35 th
 for the Hall switch that reads the disc's speed (GPIO 16, pull-up R8, filter C8), GPIO 17 for direction and GPIO 4
 for the driver's sleep pin. R4 now holds the driver's enable low while the ESP32 boots.
 
+Rev E (2026-12-03, routed):
+- The board is routed. Power is drawn by hand on the front (hand_routes): battery and VBAT 1.5 mm, the disc motor's
+  pair and 5 V 1.0 mm. The signals, 3.3 V and the stepper's coils are placed on the back by text-to-cad's router
+  (route_board.py) and kept in routes.json. Ground is a pour on both sides, tied together by the 29 ground pins.
+- U4's footprint is corrected to the module's real outline: the pin row is 1.27 mm inside one edge and starts
+  1.27 mm from a corner (two published footprints agree). The module now lies below its pins, clear of the ESP32.
+- Parts moved to give the power tracks straight runs: C2, C3, R1, R2, C4 (left), R3 and R4 (under U8), R7, Q2, SW1.
+  R3 and R7 have their two pads' nets swapped (a resistor has no polarity) so each lead is beside the pin it joins.
+
 Rev D (2026-12-03, named power parts):
 - U8's pin order is now Pololu's: read from the carrier's labelled top view, its underside silkscreen and its
   schematic, and matched by three third-party KiCad footprints. Two rows of seven, 12.7 mm apart (Pololu's drill file).
 - U4 is a Pololu D24V22F5 (item 2858), five pins in one row, in place of the MP1584 module's four corner pads.
-  ITS PIN ORDER ALONG THE ROW IS NOT CONFIRMED (Pololu shows it only in a picture): it is printed on the module, so
-  check REGULATOR_PINS against it before routing.
+  Its pin order (PG, EN, VIN, GND, VOUT from the corner) is as two published footprints have it; Pololu's own
+  picture was not read. It is printed on the module: check REGULATOR_PINS against it before soldering.
 - F1 is gone: the fuse is an inline holder in the battery's lead (3 A), which protects the lead, the switch and the
   charging port as well as the board. The battery pack has its own protection board.
 
@@ -34,13 +43,14 @@ U1 ESP32, U2 DS3231, U4 buck, U5 HX711 (weigh tray); the stepper driver is U6. T
 battery pack, not on this board.
 
 Output is deliberately plain: embedded symbols and footprints (no external
-libraries needed), global labels instead of wires, parts placed and netted,
-ground pour on the back. Open it in KiCad 8, run DRC, then route (or let
-Freerouting do it) - see hardware/pcb/README.md.
+libraries needed), global labels instead of wires, parts placed, netted and
+routed, ground pours on both sides. Open it in KiCad 8, press B to fill the
+pours, run DRC - see hardware/pcb/README.md.
 """
 from __future__ import annotations
 
 import csv
+import json
 import uuid
 from pathlib import Path
 
@@ -83,8 +93,7 @@ STEPSTICK_PINS = [  # row A pins 1-8, row B pins 9-16 (A4988 / DRV8825 / TMC2208
     ("13", "1A", "ST_1A"), ("14", "1B", "ST_1B"), ("15", "VDD", "3V3"), ("16", "GND", "GND"),
 ]
 
-# Pololu DRV8874 carrier, item 4035. The nets are right; THE ORDER OF THE PINS IS A PLACEHOLDER (power on one row,
-# logic on the other, as Pololu describes) until it is checked against the board in hand.
+# Pololu DRV8874 carrier, item 4035, in the order of Pololu's labelled top view (its drill file gives the spacing).
 # U8, seen from above (the chip up) with the VM/VIN end to the left: the top row is Pololu's right-hand column and the
 # bottom row its left-hand column. That is the carrier's labelled top view turned a quarter turn, not mirrored.
 DRV8874_PINS = [
@@ -94,7 +103,9 @@ DRV8874_PINS = [
     ("12", "PMODE", "GND"), ("13", "SLEEP", "MOTOR_SLEEP"), ("14", "VREF", "DRV_VREF"),
 ]
 
-# U4: the order Pololu's page lists them in. Not confirmed as the order along the row: read the module's silkscreen.
+# U4: PG, EN, VIN, GND, VOUT along the row from the corner, as Pololu's page lists them and as two published
+# footprints (Sci-Bots, JPL Open Source Rover) and a third's description have them. Pololu's own labelled picture was
+# not read: check the names printed on the module before soldering it.
 REGULATOR_PINS = [("1", "PG", None), ("2", "EN", None), ("3", "VIN", "VBAT"), ("4", "GND", "GND"), ("5", "VOUT", "5V")]
 
 PARTS = [
@@ -124,11 +135,11 @@ PARTS = [
      "Battery divider, top"),
     ("R2", "33k", "res_axial", [("1", "1", "VBAT_SENSE"), ("2", "2", "GND")],
      "Battery divider, bottom (matches BATTERY_DIVIDER 133/33 in config.h)"),
-    ("R3", "10k", "res_axial", [("1", "1", "DRV_VREF"), ("2", "2", "GND")],
+    ("R3", "10k", "res_axial", [("1", "1", "GND"), ("2", "2", "DRV_VREF")],
      "Sets the driver's current limit: halves VREF (3.3 V through the carrier's 10 k), so about 1.5 A"),
     ("R4", "100k", "res_axial", [("1", "1", "MOTOR_PWM"), ("2", "2", "GND")],
      "Holds the driver's enable low (motor off) while the ESP32 boots"),
-    ("R7", "10k", "res_axial", [("1", "1", "DRV_CS"), ("2", "2", "MOTOR_CS")],
+    ("R7", "10k", "res_axial", [("1", "1", "MOTOR_CS"), ("2", "2", "DRV_CS")],
      "Current-sense filter, series (about 1.1 V per amp at the driver)"),
     ("C7", "100nF", "cap_ceramic", [("1", "1", "MOTOR_CS"), ("2", "2", "GND")],
      "Current-sense filter, to ground"),
@@ -199,8 +210,11 @@ FOOTPRINTS = {
     "hdr1x3": {"pads": hdr_pads(3), "outline": (-1.3, -1.3, 2 * 2.54 + 1.3, 1.3)},
     "hdr1x4": {"pads": hdr_pads(4), "outline": (-1.3, -1.3, 3 * 2.54 + 1.3, 1.3)},
     "hdr1x6": {"pads": hdr_pads(6), "outline": (-1.3, -1.3, 5 * 2.54 + 1.3, 1.3)},
-    # five pins along one edge of a 17.8 mm square module, which lies over the board beside them
-    "regulator": {"pads": hdr_pads(5), "outline": (-3.8, -1.3, 14.0, 16.5)},
+    # Pololu D24V22Fx, seen from above with its parts up: five pins in a row 1.27 mm inside one edge of a 17.8 mm
+    # square, the first 1.27 mm from a corner, and the module lies over the board beside them. Here the row runs
+    # right to left (pin 1, PG, at the right) so the module lies below it. Geometry and pin order as in two published
+    # footprints (Sci-Bots, JPL Open Source Rover); the names are printed on the module: check them before soldering.
+    "regulator": {"pads": [(-x, y, d, s, shape) for x, y, d, s, shape in hdr_pads(5)], "outline": (-16.53, -1.27, 1.27, 16.53)},
     "to220": {"pads": [(0, 0, 1.1, 2.0, "rect"), (2.54, 0, 1.1, 2.0, "circle"),
                        (5.08, 0, 1.1, 2.0, "circle")],
               "outline": (-2.6, -3.5, 7.7, 1.5)},
@@ -236,18 +250,18 @@ PLACE = {  # ref: (x, y, rotation)
     "R5": (95.0, 84.0, 0),
     "C5": (95.0, 89.0, 0),
     "J1": (30.0, 89.5, 0),
-    "Q2": (74.0, 88.0, 0),
-    "SW1": (86.0, 88.0, 0),
-    "U4": (30.0, 65.0, 0),
-    "C2": (52.0, 72.0, 0),
-    "C3": (52.0, 81.5, 0),
-    "R1": (58.0, 66.0, 0),
-    "R2": (58.0, 71.0, 0),
-    "C4": (58.0, 76.5, 0),
+    "Q2": (74.0, 89.0, 0),
+    "SW1": (86.0, 89.0, 0),
+    "U4": (44.0, 65.0, 0),       # pin 1 (PG) at the right; VOUT at x = 33.84
+    "C2": (48.0, 72.0, 0),
+    "C3": (48.0, 80.0, 0),
+    "R1": (55.46, 66.0, 0),
+    "R2": (55.46, 71.0, 0),
+    "C4": (55.46, 76.5, 0),
     "U8": (72.0, 64.0, 0),       # Rev C: the disc motor's driver, where the MOSFET stage was
-    "R4": (72.0, 81.5, 0),
-    "R7": (80.0, 52.5, 0),
-    "R3": (80.0, 57.5, 0),
+    "R4": (72.0, 80.5, 0),
+    "R7": (78.0, 52.5, 0),       # clear of the disc motor's tracks, which leave U8 upward
+    "R3": (77.08, 83.5, 0),      # its second pad is right under U8's VREF pin
     "J2": (109.0, 30.0, 0),      # Rev C: the base's cable lands in the right-hand column: motor, then its Hall switch
     "J7": (109.0, 39.0, 0),
     "R8": (107.0, 44.0, 0),
@@ -257,6 +271,78 @@ PLACE = {  # ref: (x, y, rotation)
     "J6": (106.0, 78.0, 0),
     "C6": (110.0, 87.0, 0),
 }
+
+# ----------------------------------------------------------------------------
+# Copper. Power is drawn by hand on the front, each path chosen and sized for its current; the signals are placed on
+# the back by text-to-cad's router (route_board.py) and kept in routes.json. Ground is a pour on both sides.
+# Widths, 35 um copper, 10 C rise (IPC-2221): 1.5 mm carries 3.2 A (the fuse is 3 A), 1.0 mm carries 2.4 A (the disc
+# motor is limited to 1.5 A, the 5 V rail feeds a servo and the ESP32).
+# ----------------------------------------------------------------------------
+def pad_at(ref, num):
+    """Board position of a pad."""
+    kind, pins = next((k, p) for r, _, k, p, _ in PARTS if r == ref)
+    x, y, _ = PLACE[ref]
+    i = [n for n, _, _ in pins].index(str(num))
+    px, py = FOOTPRINTS[kind]["pads"][i][:2]
+    return (round(x + px, 3), round(y + py, 3))
+
+
+def hand_routes():
+    """[(net, layer, width, [points])]: every corner is 45 degrees."""
+    vmot, c1, vin = pad_at("U6", 9), pad_at("C1", 1), pad_at("U8", 1)  # three VBAT pins in one line at x = 72
+    sw, reg_in, c2, r1 = pad_at("SW1", 2), pad_at("U4", 3), pad_at("C2", 1), pad_at("R1", 1)
+    out1, out2, j2a, j2b = pad_at("U8", 3), pad_at("U8", 4), pad_at("J2", 1), pad_at("J2", 2)
+    reg_out, esp_vin, c3, c6, servo = pad_at("U4", 5), pad_at("U1", 16), pad_at("C3", 1), pad_at("C6", 1), pad_at("J6", 2)
+    j1, q2d, q2s, sw1 = pad_at("J1", 1), pad_at("Q2", 2), pad_at("Q2", 3), pad_at("SW1", 1)
+    branch_y, low_y = 61.5, 86.1  # VBAT's branch to the regulator, and its run under the driver to the switch header
+    ya, yb, xa, xb = 58.8, 60.6, 91.9, 93.7  # the disc motor's pair: out of U8, right, up between U6 and the headers
+    ta, tb = 32.1, 33.9  # ... and right again between JP1 and JP2 to J2
+    f, b = "F.Cu", "B.Cu"
+    return [
+        # battery: terminal -> reverse-polarity MOSFET -> switch header
+        ("BAT_RAW", f, 1.5, [j1, (j1[0], 94.0), (j1[0] + 1.5, 95.5), (q2d[0] - 1.5, 95.5), (q2d[0], 94.0), q2d]),
+        ("BAT_P", f, 1.5, [q2s, sw1]),
+        # VBAT: a spine through the stepper driver's supply pin, its bulk cap and the disc driver's supply pin
+        ("VBAT", f, 1.5, [vmot, c1, (vin[0], branch_y), vin]),
+        ("VBAT", f, 1.5, [vin, (70.5, vin[1]), (69.0, vin[1] + 1.5), (69.0, low_y - 1.5), (70.5, low_y),
+                          (sw[0] - 1.5, low_y), (sw[0], low_y + 1.5), sw]),
+        ("VBAT", f, 1.5, [(vin[0], branch_y), (r1[0], branch_y), (c2[0], branch_y), (reg_in[0] + 1.5, branch_y),
+                          (reg_in[0], branch_y + 1.5), reg_in]),
+        ("VBAT", f, 1.5, [c2, (c2[0], branch_y)]),
+        ("VBAT", f, 1.5, [r1, (r1[0], branch_y)]),
+        # disc motor, side by side all the way
+        ("MOTOR_A", f, 1.0, [out1, (out1[0], ya + 1.5), (out1[0] + 1.5, ya), (xa - 1.5, ya), (xa, ya - 1.5),
+                             (xa, ta + 1.5), (xa + 1.5, ta), (j2a[0] - 4.5, ta), (j2a[0] - 2.4, j2a[1]), j2a]),
+        ("MOTOR_B", f, 1.0, [out2, (out2[0], yb + 1.5), (out2[0] + 1.5, yb), (xb - 1.5, yb), (xb, yb - 1.5),
+                             (xb, tb + 1.5), (xb + 1.5, tb), (j2b[0] - 3.9, tb), j2b]),
+        # 5 V: regulator to the ESP32 on the front; to its cap, the servo header and the servo's cap on the back
+        ("5V", f, 1.0, [reg_out, (reg_out[0], 62.5), (esp_vin[0], 62.5 - (reg_out[0] - esp_vin[0])), esp_vin]),
+        ("5V", b, 1.0, [reg_out, (reg_out[0], c3[1] - 1.5), (reg_out[0] + 1.5, c3[1]), c3]),
+        ("5V", b, 1.0, [c3, (c3[0], 91.0), (c3[0] + 1.5, 92.5), (c6[0] - 3.5, 92.5), (c6[0], 89.0), c6]),
+        ("5V", b, 1.0, [c6, (c6[0], servo[1] + 4.0), (servo[0], servo[1] + 4.0 - (c6[0] - servo[0])), servo]),
+    ]
+
+
+def tracks(router=True):
+    """All the copper tracks: ([(net, layer, width, (x0, y0), (x1, y1))], [(net, x, y, size, drill)])."""
+    segments = [(net, layer, width, a, b) for net, layer, width, pts in hand_routes() for a, b in zip(pts, pts[1:])]
+    vias = []
+    routes = HERE / "routes.json"
+    if router and routes.exists():  # the router's tracks, as route_board.py saved them
+        data = json.loads(routes.read_text())
+        segments += [(net, layer, width, (x0, y0), (x1, y1)) for net, layer, width, x0, y0, x1, y1 in data["segments"]]
+        vias = [tuple(v) for v in data["vias"]]
+    return segments, vias
+
+
+def copper(nets, router=True):
+    segments, vias = tracks(router)
+    out = [f'  (segment (start {a[0]:.3f} {a[1]:.3f}) (end {b[0]:.3f} {b[1]:.3f}) (width {width}) '
+           f'(layer "{layer}") (net {nets[net]}) (uuid "{U()}"))' for net, layer, width, a, b in segments]
+    out += [f'  (via (at {x:.3f} {y:.3f}) (size {size}) (drill {drill}) (layers "F.Cu" "B.Cu") '
+            f'(net {nets[net]}) (uuid "{U()}"))' for net, x, y, size, drill in vias]
+    return "\n".join(out)
+
 
 # ----------------------------------------------------------------------------
 # Net numbering
@@ -353,7 +439,7 @@ def schematic(nets):
                         f'(effects (font (size 1.27 1.27)) (justify {just})) (uuid "{U()}") '
                         f'(property "Intersheetrefs" "${{INTERSHEET_REFS}}" (at {sx:.2f} {sy:.2f} 0) (effects (font (size 1.27 1.27)) (hide yes))))')
     notes = [
-        'AFD controller carrier - Rev D',
+        'AFD controller carrier - Rev E',
         'Power: 2S pack (own protection) -> inline 3 A fuse -> panel switch -> J1 -> Q2 reverse protection -> SW1 (bridged) -> VBAT',
         'VBAT feeds U6 VMOT, U8 (DRV8874) -> J2 disc motor, U4 regulator -> 5V -> U1 VIN; U1 makes 3V3',
         'Stepper driver U6: TMC2208 StepStick in standalone STEP/DIR mode. A4988/DRV8825 fit the socket but need VMOT >= 8 V',
@@ -364,7 +450,7 @@ def schematic(nets):
                      for i, t in enumerate(notes))
     return (f'(kicad_sch (version 20231120) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (uuid "{ROOT_UUID}")\n  (paper "A3")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "D") (company "Delaware State University") '
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "E") (company "Delaware State University") '
             f'(comment 1 "Lorenzo Ramirez, Ramon Reyes") (comment 2 "Automated Food Dispenser - Senior Design"))\n'
             f'  (lib_symbols\n' + "\n".join(libs) + '\n  )\n'
             + "\n".join(inst) + "\n" + text + '\n'
@@ -389,11 +475,15 @@ LAYERS = """  (layers
   )"""
 
 
+REF_AT = {"R3": "in", "R4": "in", "Q2": "below", "C3": "below"}  # where a name goes when there is no room above
+
+
 def footprint(ref, value, kind, pins, nets, x, y, rot):
     fp = FOOTPRINTS[kind]
     x0, y0, x1, y1 = fp["outline"]
+    ref_y = {"in": (y0 + y1) / 2, "below": y1 + 1.6}.get(REF_AT.get(ref), y0 - 1.6)
     out = [f'  (footprint "AFD:{kind}" (layer "F.Cu") (uuid "{U()}") (at {x:.3f} {y:.3f} {rot})',
-           f'    (property "Reference" "{ref}" (at {(x0 + x1) / 2:.2f} {y0 - 1.6:.2f} 0) (layer "F.SilkS") (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))',
+           f'    (property "Reference" "{ref}" (at {(x0 + x1) / 2:.2f} {ref_y:.2f} 0) (layer "F.SilkS") (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))',
            f'    (property "Value" "{value}" (at {(x0 + x1) / 2:.2f} {y1 + 1.6:.2f} 0) (layer "F.Fab") (uuid "{U()}") (effects (font (size 1 1) (thickness 0.15))))',
            f'    (property "Footprint" "AFD:{kind}" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1.27 1.27))))',
            f'    (property "Datasheet" "" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{U()}") (effects (font (size 1.27 1.27))))',
@@ -417,7 +507,7 @@ def hole(x, y):
             f'    (pad "" np_thru_hole circle (at 0 0) (size 3.2 3.2) (drill 3.2) (layers "*.Cu" "*.Mask") (uuid "{U()}"))\n  )')
 
 
-def pcb(nets):
+def pcb(nets, router=True):
     x0, y0, x1, y1 = BOARD
     parts = []
     for ref, value, kind, pins, _ in PARTS:
@@ -426,21 +516,23 @@ def pcb(nets):
     parts += [hole(x, y) for x, y in HOLES]
     net_decl = '  (net 0 "")\n' + "\n".join(f'  (net {i} "{n}")' for n, i in nets.items())
     pts = f'(xy {x0} {y0}) (xy {x1} {y0}) (xy {x1} {y1}) (xy {x0} {y1})'
-    zone = (f'  (zone (net {nets["GND"]}) (net_name "GND") (layer "B.Cu") (uuid "{U()}") (hatch edge 0.5) '
-            f'(connect_pads (clearance 0.4)) (min_thickness 0.25) (filled_areas_thickness no) '
-            f'(fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon (pts {pts})))')
-    title = (f'  (gr_text "AFD controller  Rev D  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
+    zone = "\n".join(  # ground on both sides: the tracks cut each pour, and the 29 ground pins tie the two together
+        f'  (zone (net {nets["GND"]}) (net_name "GND") (layer "{layer}") (uuid "{U()}") (hatch edge 0.5) '
+        f'(connect_pads (clearance 0.3)) (min_thickness 0.25) (filled_areas_thickness no) '
+        f'(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.4)) (polygon (pts {pts})))'
+        for layer in ("B.Cu", "F.Cu"))
+    title = (f'  (gr_text "AFD controller  Rev E  DSU 2026" (at {x0 + 50} {y1 - 2.5} 0) (layer "F.SilkS") (uuid "{U()}") '
              f'(effects (font (size 1.5 1.5) (thickness 0.2))))')
     return (f'(kicad_pcb (version 20240108) (generator "afd_gen") (generator_version "8.0")\n'
             f'  (general (thickness 1.6) (legacy_teardrops no))\n  (paper "A4")\n'
-            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "D") (company "Delaware State University"))\n'
+            f'  (title_block (title "AFD controller carrier") (date "2026-12-03") (rev "E") (company "Delaware State University"))\n'
             f'{LAYERS}\n'
             f'  (setup (pad_to_mask_clearance 0.05) (allow_soldermask_bridges_in_footprints no) '
             f'(pcbplotparams (layerselection 0x00010fc_ffffffff) (plot_on_all_layers_selection 0x0000000_00000000) (disableapertmacros no) (usegerberextensions no) (usegerberattributes yes) (usegerberadvancedattributes yes) (creategerberjobfile yes) (dashed_line_dash_ratio 12.0) (dashed_line_gap_ratio 3.0) (svgprecision 4) (plotframeref no) (viasonmask no) (mode 1) (useauxorigin no) (hpglpennumber 1) (hpglpenspeed 20) (hpglpendiameter 15.0) (pdf_front_fp_property_popups yes) (pdf_back_fp_property_popups yes) (dxfpolygonmode no) (dxfimperialunits yes) (dxfusepcbnewfont yes) (psnegative no) (psa4output no) (plotreference yes) (plotvalue yes) (plotfptext yes) (plotinvisibletext no) (sketchpadsonfab no) (subtractmaskfromsilk no) (outputformat 1) (mirror no) (drillshape 1) (scaleselection 1) (outputdirectory "")))\n'
             f'{net_decl}\n'
             + "\n".join(parts) + "\n"
             f'  (gr_rect (start {x0} {y0}) (end {x1} {y1}) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts") (uuid "{U()}"))\n'
-            f'{title}\n{zone}\n)\n')
+            f'{title}\n{copper(nets, router)}\n{zone}\n)\n')
 
 
 def project():
@@ -479,11 +571,21 @@ def preview_svg(nets, path: Path):
            f'<rect x="{X(x0)}" y="{Y(y0)}" width="{(x1-x0)*s}" height="{(y1-y0)*s}" fill="#2f6b3a" stroke="#111" stroke-width="2"/>']
     for hx, hy in HOLES:
         out.append(f'<circle cx="{X(hx)}" cy="{Y(hy)}" r="{1.6*s}" fill="#f4f1ea" stroke="#ccc"/>')
+    segments, vias = tracks()
+    for want, colour in (("B.Cu", "#6fa8dc"), ("F.Cu", "#e06666")):  # back first, so the front is drawn over it
+        for net, layer, width, a, b in segments:
+            if layer == want:
+                out.append(f'<line x1="{X(a[0]):.1f}" y1="{Y(a[1]):.1f}" x2="{X(b[0]):.1f}" y2="{Y(b[1]):.1f}" stroke="{colour}" '
+                           f'stroke-width="{width*s:.1f}" stroke-linecap="round"/>')
+    for net, vx, vy, size, drill in vias:
+        out.append(f'<circle cx="{X(vx):.1f}" cy="{Y(vy):.1f}" r="{size*s/2:.1f}" fill="#d9b35a"/>')
     for ref, value, kind, pins, _ in PARTS:
         px, py, _ = PLACE[ref]
         fx0, fy0, fx1, fy1 = FOOTPRINTS[kind]["outline"]
         out.append(f'<rect x="{X(px+fx0)}" y="{Y(py+fy0)}" width="{(fx1-fx0)*s}" height="{(fy1-fy0)*s}" fill="none" stroke="#fff" stroke-width="1.2"/>')
-        out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="10" fill="#fff" font-weight="bold">{ref}</text>')
+        ty = {"in": Y(py + (fy0 + fy1) / 2) + 4, "below": Y(py + fy1) + 11}.get(REF_AT.get(ref), Y(py + fy0) - 3)
+        tx = X(px + fx0) + (4 if REF_AT.get(ref) == "in" else 0)
+        out.append(f'<text x="{tx}" y="{ty}" font-size="10" fill="#fff" font-weight="bold">{ref}</text>')
         for (qx, qy, _d, size, shape), (num, name, net) in zip(FOOTPRINTS[kind]["pads"], pins):
             col = "#d9b35a" if net else "#999"
             if shape == "rect":
@@ -491,7 +593,7 @@ def preview_svg(nets, path: Path):
             else:
                 out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{size*s/2}" fill="{col}"/>')
             out.append(f'<circle cx="{X(px+qx)}" cy="{Y(py+qy)}" r="{0.45*s}" fill="#2f6b3a"/>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev D · 100 × 80 mm · placed, unrouted</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev E · 100 × 80 mm · routed: front red, back blue; ground pours not drawn</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 
@@ -536,8 +638,10 @@ def labeled_svg(path: Path):
             cx, cy = X(px + (fx0 + fx1) / 2), Y(py + (fy0 + fy1) / 2)
             out.append(f'<text x="{cx}" y="{cy}" font-size="13" font-weight="bold" fill="#fff" text-anchor="middle" dominant-baseline="middle">{ref} · {LABELS.get(ref, value)}</text>')
         else:                              # small parts: reference only, see the table
-            out.append(f'<text x="{X(px+fx0)}" y="{Y(py+fy0)-3}" font-size="11" fill="#fff" font-weight="bold">{ref}</text>')
-    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev D · 100 × 80 mm · see table for small parts</text>')
+            ty = {"in": Y(py + (fy0 + fy1) / 2) + 4, "below": Y(py + fy1) + 12}.get(REF_AT.get(ref), Y(py + fy0) - 3)
+            tx = X(px + fx0) + (4 if REF_AT.get(ref) == "in" else 0)
+            out.append(f'<text x="{tx}" y="{ty}" font-size="11" fill="#fff" font-weight="bold">{ref}</text>')
+    out.append(f'<text x="{X(x0+8)}" y="{Y(y1-1.5)}" font-size="11" fill="#fff">AFD controller carrier · Rev E · 100 × 80 mm · see table for small parts</text>')
     out.append('</svg>')
     path.write_text("\n".join(out))
 

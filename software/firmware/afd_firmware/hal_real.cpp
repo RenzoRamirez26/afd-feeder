@@ -81,6 +81,7 @@ float hal_readTrayGrams() {
   if (!tray.wait_ready_timeout(200)) return NAN;
   return tray.get_units(LOADCELL_SAMPLES);     // library averages N raw reads
 }
+float hal_trayGramsNow() { return tray.is_ready() ? tray.get_units(1) : NAN; }
 void hal_tareTray() { tray.tare(LOADCELL_SAMPLES); }
 void hal_shutter(bool open) {
   uint32_t duty = servoDuty(open ? SERVO_OPEN_US : SERVO_CLOSED_US);

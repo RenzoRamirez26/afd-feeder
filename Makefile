@@ -51,9 +51,11 @@ firmware-test:
 	BUILD_DIR=$(FW_BUILD) tests/firmware/run.sh
 	BUILD_DIR=$(FW_BUILD) PLANT=early tests/firmware/run.sh
 	BUILD_DIR=$(FW_BUILD) PLANT=windup tests/firmware/run.sh
+	BUILD_DIR=$(FW_BUILD) PLANT=pinch tests/firmware/run.sh
+	BUILD_DIR=$(FW_BUILD) RING=0 tests/firmware/run.sh
 
 lint:
-	ruff check software/sim software/tools software/telemetry cad/scripts docs tests
+	ruff check software/sim software/tools software/telemetry cad/scripts docs tests hardware/pcb/check_board.py hardware/pcb/route_board.py
 
 COMPOSE = docker compose -f software/telemetry/docker-compose.yml
 telemetry-up:

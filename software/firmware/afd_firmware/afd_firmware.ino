@@ -1,7 +1,7 @@
 /*
   Automated Food Dispenser (AFD) — ESP32 firmware
-  Doc No. AFD-003  Rev. E  (rod layout: feed wheel, weigh tray, shutter; disc speed held by a loop that waits for
-                            the disc to settle before the shutter opens)
+  Doc No. AFD-003  Rev. F  (rod layout: feed wheel, weigh tray, shutter; disc speed held by a loop that waits for
+                            the disc to settle before the shutter opens; the shutter closes when the tray reads empty)
 
   What it does:
     - Joins Wi-Fi (falls back to its own access point "TankFeeder-Setup")
@@ -20,6 +20,9 @@
       whatever the battery and the bearings do, with a boost while the round leaves. The shutter opens only once
       the disc is up to speed. If the switch gives no pulse the round still goes out, at the model's duty, and
       the dashboard says so; a jammed disc (motor at its current limit, disc slow) stops the cycle
+    - CLOSES THE SHUTTER ON WEIGHT: while the round leaves it reads the tray's scale and closes the shutter once the
+      tray reads empty (RELEASE_ON_WEIGHT), instead of after a fixed time. If the tray never reads empty the shutter
+      closes at RELEASE_MS as before, and the weighing after the disc stops reports the feed that stayed
     - Detects a jammed wheel (backs off and retries JAM_RETRIES times first) and an empty or bridged
       hopper (turns that add no weight), locks out on low battery, persists the schedule
     - Keeps 24 h of history in RAM (1440 one-minute samples of hopper grams and battery,
@@ -82,6 +85,9 @@ uint32_t  discJamSince = 0;     // when the motor went to its current limit with
 float     discSum      = 0;     // speed summed while the round leaves, for its mean
 uint16_t  discSamples  = 0;
 float     lastDiscRpm  = NAN;   // mean disc speed while the last round left
+uint8_t   trayGoneReads = 0;    // readings in a row that showed the tray empty while the shutter was open
+uint32_t  trayGoneAt   = 0;     // when the tray first read empty during this release; 0 = it has not yet
+int32_t   lastReleaseMs = -1;   // how long the last round took to leave the tray; -1 = it was not seen to empty
 uint8_t   roundsLeft   = 0;     // rounds of the current feeding not started yet
 uint32_t  nextRoundMs  = 0;     // when the next round may start
 float     roundTarget  = PORTION_GRAMS_NOMINAL;   // grams this round aims for
@@ -427,7 +433,9 @@ void runCycle() {
       if (fabsf(rpm - DISC_RPM) > DISC_RPM * DISC_RPM_BAND) discSettledSince = 0;
       else if (!discSettledSince) discSettledSince = now ? now : 1;
       bool settled = discSettledSince && now - discSettledSince >= DISC_SETTLE_MS;
-      if (discOpenLoop || settled) { hal_shutter(true); phase = RELEASE; phaseStart = now; }
+      if (discOpenLoop || settled) {
+        hal_shutter(true); phase = RELEASE; phaseStart = now; trayGoneReads = 0; trayGoneAt = 0; lastReleaseMs = -1;
+      }
       else if (dt >= DISC_SPINUP_TIMEOUT_MS)
         abortCycle("disc did not settle at " + String(DISC_RPM) + " RPM: it reads " + String(rpm, 0));
       break;
@@ -437,7 +445,14 @@ void runCycle() {
       discDrive(now, DISC_RPM, dt < DISC_BOOST_MS, false);
       if (discJammed(now)) { abortCycle("disc jammed while the round was leaving"); break; }
       if (dt < DISC_BOOST_MS && !discOpenLoop) { discSum += hal_discRpm(); discSamples++; }
-      if (dt >= RELEASE_MS) {
+      if (RELEASE_ON_WEIGHT && !trayGoneAt) {   // weigh the tray as it empties: one quick reading whenever one is ready
+        float g = hal_trayGramsNow();
+        if (!isNaNf(g)) trayGoneReads = g <= TRAY_GONE_GRAMS ? trayGoneReads + 1 : 0;
+        if (trayGoneReads >= TRAY_GONE_READS) { trayGoneAt = now ? now : 1; lastReleaseMs = dt; }
+      }
+      // Close once the tray has read empty and the last pellets have had time to fall clear. If it never reads
+      // empty, close at RELEASE_MS anyway: the weighing after the disc stops says what is left.
+      if ((trayGoneAt && now - trayGoneAt >= SHUTTER_CLEAR_MS && dt >= RELEASE_MIN_MS) || dt >= RELEASE_MS) {
         hal_shutter(false); phase = SCATTER; phaseStart = now;
         lastDiscRpm = discSamples ? discSum / discSamples : NAN;
       }
@@ -473,8 +488,8 @@ void runCycle() {
       if (roundsLeft) nextRoundMs = millis() + ROUND_GAP_S * 1000UL;
       saveHopper();
       historyPush();                                   // the drop shows as a clean step
-      Serial.printf("[cycle] done: %.1f g thrown in %u turn(s) at %.0f RPM, %.0f g left by count\n",
-                    lastPortion, indexesDone, lastDiscRpm, lastGrams);
+      Serial.printf("[cycle] done: %.1f g thrown in %u turn(s) at %.0f RPM, tray empty after %ld ms, %.0f g left by count\n",
+                    lastPortion, indexesDone, lastDiscRpm, (long)lastReleaseMs, lastGrams);
       break;
     }
   }
@@ -550,6 +565,8 @@ void handleStatus() {
   if (isNaNf(lastDiscRpm)) doc["discRpm"] = (const char *)nullptr;   // no round yet, or the Hall switch was not reading
   else                     doc["discRpm"] = lastDiscRpm;             // mean while the last round left
   doc["discTargetRpm"] = DISC_RPM;
+  if (lastReleaseMs < 0) doc["releaseMs"] = (const char *)nullptr;   // no round yet, or the tray was not seen to empty
+  else                   doc["releaseMs"] = lastReleaseMs;           // shutter open until the tray read empty
   doc["batteryLow"]   = batteryLow();
   doc["rtcSynced"]    = timeSynced;
   doc["dispensing"]   = phase != IDLE || roundsLeft > 0;

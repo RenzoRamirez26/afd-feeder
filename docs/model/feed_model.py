@@ -115,7 +115,13 @@ INPUTS = {
     "battery_full": (8.4, "V", "datasheet", "two lithium-ion cells"),
     "current_limit": (1.47, "A", "datasheet", "DRV8874 carrier, R3 = 10 k, SLEEP at 3.3 V: 1.65 V over 1.13 V per A"),
     "disc_mass": (0.28, "kg", "CAD", "spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print"),
-    "feeder_mass_empty": (4.9, "kg", "CAD", "3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it"),
+    "ring_mass": (
+        math.pi * (CAD["FLY_OUT"] ** 2 - CAD["FLY_IN"] ** 2) * CAD["FLY_T"] * CAD["FLY_DENSITY"] / 1e6,
+        "kg",
+        "CAD",
+        "flywheel ring under the disc: 4 mm stainless plate, 236 mm across, 200 mm bore; weigh it",
+    ),
+    "feeder_mass_empty": (5.3, "kg", "CAD", "3.0 L of printed parts at 1.2 g/cm3, about 1.2 kg bought, the ring; weigh it"),
     "feeder_gyration": (0.08, "m", "ASSUMPTION", "radius of gyration of the feeder about the rod; most mass is near 0.09 m"),
     "tray_tare_g": (190.0, "g", "CAD", "tray, shutter, servo and link: what the load cell carries empty"),
     "line_length": (1.0, "m", "ASSUMPTION", "site number; results are given for 0.5 to 2 m"),
@@ -193,7 +199,8 @@ def turns_per_round():
 def round_seconds():
     """One round: turn and weigh until the tray holds it, spin up, release, keep spinning, settle (firmware phases)."""
     filling = turns_per_round() * (index_seconds() + FW["INDEX_SETTLE_MS"] / 1000 + 0.2)
-    return filling + (FW["MOTOR_RAMP_MS"] + FW["RELEASE_MS"] + FW["MOTOR_RUN_MS"] + FW["SETTLE_MS"]) / 1000 + 1.0
+    release = 0.5 + (FW["TRAY_GONE_READS"] * 100 + FW["SHUTTER_CLEAR_MS"]) / 1000  # the shutter closes on weight
+    return filling + (FW["MOTOR_RAMP_MS"] + FW["MOTOR_RUN_MS"] + FW["SETTLE_MS"]) / 1000 + release + 1.0
 
 
 # -------------------------------------------------------------- 3. on the disc --
@@ -416,12 +423,12 @@ def swing_period(line=None, com_below=0.35):
 
 
 def disc_inertia():
-    return 0.5 * P.disc_mass * P.disc_radius**2 + (P.round_grams / 1000) * P.drop_radius**2
+    return disc_only_inertia() + (P.round_grams / 1000) * P.drop_radius**2
 
 
 def counter_turn_rpm(rpm, feed_kg=0.0):
     """Speed at which a feeder hung from one line, free to turn, spins the other way once the disc is at speed."""
-    feeder = (P.feeder_mass_empty - P.disc_mass + feed_kg) * P.feeder_gyration**2
+    feeder = (P.feeder_mass_empty - P.disc_mass - P.ring_mass + feed_kg) * P.feeder_gyration**2
     return rpm * disc_inertia() / feeder
 
 
@@ -481,8 +488,17 @@ def disc_top_rpm(volts, drag=None):
     return lo
 
 
-def disc_only_inertia():
+def printed_disc_inertia():
     return 0.5 * P.disc_mass * P.disc_radius**2
+
+
+def ring_inertia():
+    return 0.5 * P.ring_mass * (CAD["FLY_OUT"] ** 2 + CAD["FLY_IN"] ** 2) / 1e6
+
+
+def disc_only_inertia():
+    """The printed spreader and the flywheel ring bolted under it."""
+    return printed_disc_inertia() + ring_inertia()
 
 
 def round_momentum_share(rpm):
@@ -704,6 +720,7 @@ def results():
     r.counter = {name: counter_turn_rpm(r.rpm_run, kg) for name, kg in (("empty", 0.0), ("full", r.hopper_kg))}
     r.torque = spinup_torque(r.rpm_run)
     r.momentum_share = round_momentum_share(r.rpm_run)
+    r.momentum_share_bare = r.momentum_share * disc_only_inertia() / printed_disc_inertia()
     r.release_s = {d: r.hole_s[d] for d in SIZES}
     r.top_rpm = {v: disc_top_rpm(v) for v in (P.battery_low, 7.4, P.battery_full)}
     r.hold = {name: drive_volts(r.rpm_run, drag + vane_air_torque(r.rpm_run)) for name, drag in DRAGS.items()}
@@ -784,9 +801,12 @@ def write_report(r):
     )
     w(
         f"6. **A pellet is on the disc for about {r.run_exit[0]:.2f} s** once a vane reaches it. The tray empties "
-        f"through its four holes in about {max(r.hole_s.values()):.1f} s once the shutter is open. The firmware keeps "
-        f"the shutter open {FW['RELEASE_MS'] / 1000:.1f} s and spins {FW['MOTOR_RUN_MS'] / 1000:.1f} s more, which is ample; "
-        "the disc test can shorten both.\n"
+        f"through its four holes in about {max(r.hole_s.values()):.1f} s once the shutter is open. The firmware weighs "
+        f"the tray while it empties and closes the shutter {FW['SHUTTER_CLEAR_MS'] / 1000:.1f} s after "
+        f"{FW['TRAY_GONE_READS']:.0f} readings in a row show under {FW['TRAY_GONE_GRAMS']:.0f} g, or after "
+        f"{FW['RELEASE_MS'] / 1000:.1f} s if the tray never reads empty (feed hanging in a funnel, which the weighing "
+        f"after the disc stops then reports). The disc spins {FW['MOTOR_RUN_MS'] / 1000:.1f} s more, which is ample; "
+        "the disc test can shorten it.\n"
     )
     w(
         f"7. **A slot fills a pocket fast enough.** A pocket of {r.pocket_g:.1f} g fills in about "
@@ -824,7 +844,8 @@ def write_report(r):
     drv = r.drive
     w(
         f"12. **The disc must be driven while a round leaves.** One round carries off {r.momentum_share * 100:.0f} % of "
-        f"the angular momentum the disc holds at {r.rpm_run:.0f} RPM. Through {P.drop_d * 1000:.0f} mm mouths it "
+        f"the angular momentum the disc holds at {r.rpm_run:.0f} RPM with the {P.ring_mass * 1000:.0f} g flywheel ring "
+        f"bolted under it ({r.momentum_share_bare * 100:.0f} % without the ring). Through {P.drop_d * 1000:.0f} mm mouths it "
         f"leaves in {drv.release_fast:.2f} s (0.5 mm feed, the fastest) to {drv.release:.2f} s (3 mm pellets), and for "
         f"that time the motor must give about {drv.feed_torque * 1000:.0f} mN·m more than the "
         f"{P.seal_drag * 1000:.0f} mN·m the bearings take. The driver's current limit allows "
@@ -927,8 +948,9 @@ def write_report(r):
     ohm, ke, kt = motor()
     w(
         f"Motor at its own shaft: {ohm:.2f} Ω, {ke:.4f} V·s/rad, {kt:.4f} N·m/A. Every N·m of load at the disc costs "
-        f"{drv.droop:.0f} RPM at a fixed duty. Disc inertia {disc_only_inertia() * 1e3:.2f} g·m² (from the CAD mass; weigh "
-        "the print). The motor's own rotor adds flywheel effect that is not counted.\n"
+        f"{drv.droop:.0f} RPM at a fixed duty. Disc inertia {disc_only_inertia() * 1e3:.2f} g·m²: the printed spreader "
+        f"{printed_disc_inertia() * 1e3:.2f} and the steel ring {ring_inertia() * 1e3:.2f} (from the CAD; weigh both). "
+        "The motor's own rotor adds flywheel effect that is not counted.\n"
     )
     w("| Bearing drag | Motor volts for the run speed | Amps | Duty at low / 7.4 V / full battery |")
     w("|---|---|---|---|")
@@ -968,9 +990,13 @@ def write_report(r):
         "start and the firmware reports a jam. Measure the drag before choosing."
     )
     w(
-        f"- **A heavier disc.** The motor's rotor is not counted. Taking it as a second disc's worth of inertia, "
-        f"{'every round still goes out' if drv.heavy_ok else 'SOME ROUNDS ARE CANCELLED'}, landing "
-        f"{drv.heavy_land[0]:.2f} to {drv.heavy_land[1]:.2f} m out. More inertia helps."
+        f"- **The ring left off.** The same firmware constants work without it: "
+        f"{'every round still goes out' if drv.bare_ok else 'SOME ROUNDS ARE CANCELLED'}, landing "
+        f"{drv.bare_land[0]:.2f} to {drv.bare_land[1]:.2f} m out, with the disc dipping to {drv.bare_low:.0f} RPM. "
+        f"With the ring it lands {drv.boost_land[0]:.2f} to {drv.boost_land[1]:.2f} m out and dips to "
+        f"{drv.boost_low[0]:.0f} RPM. The ring costs {P.ring_mass * 1000:.0f} g, a slower start (the ramp is "
+        f"{FW['MOTOR_RAMP_MS'] / 1000:.1f} s) and {r.torque * 1000:.0f} mN·m of twist on the hanger while the disc "
+        "speeds up."
     )
     w(
         f"- **No pulse from the Hall switch.** The round "

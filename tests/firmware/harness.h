@@ -22,6 +22,9 @@ static int fails = 0;
 
 // What the disc's speed sensor read during the last round, for the checks on the speed loop.
 static float spinUpPeakRpm = 0, shutterOpenRpm = 0, releaseLowRpm = 0;
+// How long the shutter stayed open in the last round, and what was really in the tray when it closed.
+static uint32_t shutterOpenMs = 0; static float trayAtCloseGrams = 0;
+float simTrayGrams();                        // hal_sim.cpp: the tray's true contents, without noise
 
 void inject(const char *s) { Serial.in = s; T += 2000; loop(); T += 2000; loop(); }   // a key typed on the serial monitor
 
@@ -29,7 +32,7 @@ void inject(const char *s) { Serial.in = s; T += 2000; loop(); T += 2000; loop()
 float runFeeding(int rounds, int *turns = nullptr) {
   String err; float thrown = 0; int n = 0;
   if (!startFeeding("test", rounds, err)) { printf("  start failed: %s\n", err.c_str()); return -1; }
-  uint64_t t0 = T; Phase last = IDLE;
+  uint64_t t0 = T; Phase last = IDLE; uint32_t releaseAt = 0;
   while ((phase != IDLE || roundsLeft) && T - t0 < 3600000000ULL) {
     T += 200; loop();
     float rpm = hal_discRpm();
@@ -37,6 +40,8 @@ float runFeeding(int rounds, int *turns = nullptr) {
     if (phase == RELEASE && millis() - phaseStart < 600) releaseLowRpm = last == RELEASE ? min(releaseLowRpm, rpm) : rpm;
     if (phase != last) {
       if (phase == RELEASE) shutterOpenRpm = rpm;
+      if (last == RELEASE) { shutterOpenMs = millis() - releaseAt; trayAtCloseGrams = simTrayGrams(); }
+      if (phase == RELEASE) releaseAt = millis();
       if (last == WEIGH && phase == IDLE) {
         thrown += lastPortion; n += indexesDone;
         printf("    round: %.1f g in %u turns (target %.0f)\n", lastPortion, indexesDone, roundTarget);

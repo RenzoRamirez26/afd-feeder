@@ -77,11 +77,12 @@ PARTS = [
     (33, ("regulator",), "Regulator, 5 V, on the controller board"),
     (34, ("fuse_holder",), "Fuse, 3 A, in the battery lead"),
     (35, ("hall_switch",), "Hall switch in the top plate, and 8 magnets in the wheel"),
+    (36, ("flywheel_ring",), "Flywheel ring: 4 mm stainless plate under the disc, held by 6 screws"),
 ]
 MODULE = {
     "1  Hopper": ("Hopper", (4, 5, 6)),
-    "2  Metering and its electronics": ("Metering", (7, 8, 30, 31, 32, 33, 34, 35, 36, *range(9, 21))),
-    "3  Spreader": ("Spreader", (21, 22, 23)),
+    "2  Metering and its electronics": ("Metering", (7, 8, 30, 31, 32, 33, 34, 35, *range(9, 21))),
+    "3  Spreader": ("Spreader", (21, 22, 23, 36)),
     "4  Base: disc motor and its speed sensor": ("Base", (24, 25, 26, 27, 28, 29)),
     "Rod: carries everything": ("Rod", (1, 2, 3)),
 }
@@ -110,6 +111,7 @@ VIEW = {
         27: "R",
         28: "L",
         29: "L",
+        36: "R",
     },
     "B": {6: "R", 11: "L", 14: "R", 15: "L", 16: "R", 18: "L", 20: "R", 21: "L", 22: "R", 23: "L", 25: "L", 29: "R"},
     "K": {

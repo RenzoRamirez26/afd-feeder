@@ -17,7 +17,8 @@ open to an inlet and an outlet at once, if the shutter linkage nears locking, if
 enough for the smallest feed (0.5 mm), if a printed part is more than one piece, or if the disc's Hall switch is not
 1.0 mm under its magnets. Five planted faults prove the first two checks, the gap check, the one-piece check and the
 Hall switch check can fail. The motors, the servo, the load cell and the power parts (battery pack, regulator,
-charging jack, toggle switch) are drawn as the named parts in `docs/contract.md`. The fit test also builds the
+charging jack, toggle switch) are drawn as the named parts in `docs/contract.md`. Under the disc is a laser-cut
+steel flywheel ring on six screws (`docs/print-fits.md`). The fit test also builds the
 optional 24 mm mouth liner and stops if it does not seat in its funnel; a sixth planted fault proves that check. The numbers and their sources are in `docs/contract.md`.
 
 ![Sections](previews/rod_feeder_sections.png)

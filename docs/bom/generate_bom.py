@@ -20,7 +20,7 @@ from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Space
 OUT = Path(__file__).resolve().parent / "output"
 
 DOC_NO = "AFD-001"
-REV = "F"
+REV = "G"
 DATE = "2026-12-03"
 AUTHOR = "Lorenzo"
 TITLE = "Automated Food Dispenser"
@@ -39,6 +39,7 @@ REVISIONS = [
     ["F", DATE, "Named power parts: a battery pack with its own protection (no separate protection board), Pololu "
                 "regulator, inline 3 A fuse, sealed toggle switch, charging jack. Funnel mouths 28 mm, with optional "
                 "24 mm liners. Load cell and servo entries corrected from the makers' drawings", AUTHOR],
+    ["G", DATE, "Steel flywheel ring under the disc, with its six screws, washers and inserts", AUTHOR],
 ]
 
 SCOPE = ("Components for a rope-suspended, motorized tank feeder: a static support cylinder, "
@@ -69,6 +70,9 @@ SECTIONS = [
                               "sleeve (3:1)", "1 + 1", "-"],
         ["2.5", "Disc speed sensor", "A3144 Hall switch on the motor plate + 6 x 3 mm N52 magnets in the disc gear; "
                                      "the firmware holds the disc's speed with it", "1 + 4", "S2"],
+        ["2.6", "Flywheel ring", "Laser cut, 304 stainless plate 4 mm: 236 mm across, 200 mm bore, six 8.4 mm holes "
+                                 "on a 218 mm circle; about 394 g. Bolts under the disc so a round takes less of "
+                                 "its speed. Optional: the firmware works without it", "1", "-"],
     ]),
     ("3. Motion: feed wheel and shutter", [
         ["3.1", "Stepper motor", "NEMA 17 with 5.18:1 planetary gearbox (STEPPERONLINE 17HS19-1684S-PG5): gearbox "
@@ -111,8 +115,10 @@ SECTIONS = [
         ["6.3", "Quick-release link", "Carabiner or quick-link", "1", "-"],
     ]),
     ("7. Fasteners & mechanical hardware (counts from cad/layout/rod_feeder.py)", [
-        ["7.1", "Heat-set threaded inserts", "M3, epoxied into the resin bosses (resin takes no press fit)", "34", "-"],
-        ["7.2", "Socket cap screws M3", "x 6 mm: 6, x 8 mm: 6, x 10 mm: 8, x 12 mm: 8, x 16 mm: 6; stainless", "34", "-"],
+        ["7.1", "Heat-set threaded inserts", "M3, epoxied into the resin bosses (resin takes no press fit); six of them, 4 mm "
+                                             "long, hold the flywheel ring", "40", "-"],
+        ["7.2", "Socket cap screws M3", "x 6 mm: 12, x 8 mm: 6, x 10 mm: 8, x 12 mm: 8, x 16 mm: 6; stainless. Six of the "
+                                        "x 6 mm hold the flywheel ring, each with a 12 mm washer", "40 + 6", "-"],
         ["7.3", "Socket cap screws M5 and M4", "x 20 mm: 2 (tray to load cell), x 25 mm: 2 (load cell to housing). "
                                                "Buy both sizes and washers: the cell's threads may be either", "4 + 4", "-"],
         ["7.4", "Screws M2", "x 8 mm: 2 (servo ears to the tray's posts); x 3 mm, or self-tapping cut flush: 2 "

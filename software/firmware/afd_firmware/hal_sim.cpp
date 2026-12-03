@@ -25,7 +25,9 @@ namespace {
   float    pulseTurns    = 0.0f;
   bool     discJam       = false;    // Serial 'd': the disc is held; the driver sits at its current limit
   bool     tachDead      = false;    // Serial 't': the Hall switch is unplugged; the disc still turns
-  const float DISC_TAU_S = 0.14f;    // disc inertia over the motor's torque per speed
+  float    hangGrams     = 0.0f;     // Serial 'h': this much feed bridges in a funnel and stays in the tray
+  uint32_t lastScaleMs   = 0;        // the HX711 gives a reading every 100 ms
+  const float DISC_TAU_S = 0.47f;    // disc inertia over the motor's torque per speed; 0.14 without the flywheel ring
   const float FEED_VOLTS_PER_G_S = 1.37f / 332.0f;   // a round leaving at 332 g/s costs 1.37 V of drive
   const float RELEASE_G_PER_S = 332.0f; // how fast the open shutter empties the tray: 123 g in 0.37 s (model; measure)
   const float NOISE_G      = 0.012f; // HX711 rms noise, 1 kg cell
@@ -37,13 +39,20 @@ void hal_begin() {
   randomSeed(micros());
   Serial.println("[sim] hardware simulated: 2800 g really in the hopper, battery 7.9 V");
   Serial.println("[sim] serial commands: r=refill  j=arm jam  k=arm snag (clears on retry)  e=empty hopper  b=drain battery");
-  Serial.println("[sim]                  d=jam the disc  t=unplug/replug the disc's Hall switch");
+  Serial.println("[sim]                  d=jam the disc  t=unplug/replug the disc's Hall switch  h=a funnel bridges/clears");
 }
 
 bool hal_isSimulated() { return true; }
 
 float hal_readTrayGrams() { return trayGrams - trayTare + noise(); }
+float hal_trayGramsNow() {        // 10 readings a second; the running disc shakes each one by a few grams
+  if (lastTickMs - lastScaleMs < 100) return NAN;
+  lastScaleMs = lastTickMs;
+  float shake = discRpm > 10 ? (random(-1000, 1001) / 1000.0f) * 3.0f : 0.0f;
+  return trayGrams - trayTare + noise() + shake;
+}
 void  hal_tareTray()      { trayTare = trayGrams; }
+float simTrayGrams()      { return trayGrams - trayTare; }   // for the PC harness: what is really in the tray
 void  hal_shutter(bool open) { shutterOpen = open; }
 
 void hal_motorSetDuty(uint8_t) { /* duty is passed in via hal_tick */ }
@@ -96,7 +105,8 @@ void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
 
   // Shutter open: the tray empties through the four holes onto the disc.
   float leaving = (shutterOpen && trayGrams > 0) ? RELEASE_G_PER_S : 0.0f;
-  if (shutterOpen) trayGrams = max(0.0f, trayGrams - RELEASE_G_PER_S * dt);
+  if (shutterOpen) trayGrams = max(min(hangGrams, trayGrams), trayGrams - RELEASE_G_PER_S * dt);
+  if (trayGrams <= hangGrams) leaving = 0.0f;
 
   // Disc: its speed settles toward what the drive volts give, less what the leaving feed takes.
   motorVolts = motorDuty / 100.0f * batteryVolts;
@@ -127,6 +137,7 @@ void hal_tick(uint32_t nowMs, uint8_t motorDuty) {
       case 'b': batteryVolts = 6.4f;             Serial.println("[sim] battery set low"); break;
       case 'd': discJam = true;                  Serial.println("[sim] disc jam armed for next cycle"); break;
       case 't': tachDead = !tachDead;            Serial.println(tachDead ? "[sim] disc Hall switch unplugged" : "[sim] disc Hall switch back"); break;
+      case 'h': hangGrams = hangGrams > 0 ? 0.0f : 31.0f; Serial.println(hangGrams > 0 ? "[sim] one funnel bridges: 31 g will hang in the tray" : "[sim] funnel cleared"); break;
       default: break;
     }
   }

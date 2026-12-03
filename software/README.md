@@ -68,7 +68,8 @@ the page switches to a built-in demo mode so it still shows something.
 
 In this mode the Serial Monitor accepts single-letter commands:
 `r` refill hopper, `e` empty hopper, `j` arm a jam for the next cycle, `b` set the battery low,
-`d` jam the disc, `t` unplug or replug the disc's Hall switch.
+`d` jam the disc, `t` unplug or replug the disc's Hall switch, `h` make one funnel bridge (31 g hangs in the tray)
+or clear it.
 
 If the board cannot join your Wi-Fi it starts its own network, `TankFeeder-Setup`,
 and serves the dashboard at http://192.168.4.1.
@@ -88,6 +89,13 @@ alone with the bench tests in the project plan. Calibration values to replace:
   fixed duties and note the speed each gives. `DISC_KP`, `DISC_KI`: set at 7.4 V; the loop scales them with the
   battery. The loop does not trim until the Hall switch reads and does not integrate while the speed ramps: an
   earlier version did both and overshot by 40 RPM.
+- `MOTOR_RAMP_MS` (2.5 s) and `DISC_SPINUP_TIMEOUT_MS` (9 s) are set for the disc with its steel flywheel ring. They
+  work with the ring left off too; 1.5 s and 5 s are then enough.
+- `RELEASE_ON_WEIGHT`: 1 closes the shutter once the tray reads empty, which the status reports as `releaseMs`.
+  `TRAY_GONE_GRAMS` (12 g) and `TRAY_GONE_READS` (3) say what "empty" is while the disc shakes the scale: watch the
+  first rounds and raise the threshold if `releaseMs` comes back empty and nothing is left in the tray. The reading
+  is taken without waiting for the scale (`hal_trayGramsNow()`), so the speed loop is not held up. `RELEASE_MS` is the
+  longest the shutter stays open. Set `RELEASE_ON_WEIGHT` to 0 to go back to a fixed time.
 - `DISC_TACH_INTERVALS`: 1 reads the speed from the newest gap between pulses. Use 2 if the reading ripples.
 - `MOTOR_JAM_AMPS`, `MOTOR_JAM_MS`: a jam is the motor at its current limit with no pulse from the Hall switch for
   that long. Check it against a stalled disc.
@@ -102,7 +110,7 @@ The dashboard, the simulator and the firmware all use this. Keep them in step.
 
 | Method | Path | Body | Returns |
 |---|---|---|---|
-| GET | `/api/status` | | `{sim, time, levelPct, hopperGrams, portionGrams, lastDispense, nextDispense, battery, batteryLow, rtcSynced, dispensing, phase, lastError, schedule, discRpm, discTargetRpm}` |
+| GET | `/api/status` | | `{sim, time, levelPct, hopperGrams, portionGrams, lastDispense, nextDispense, battery, batteryLow, rtcSynced, dispensing, phase, lastError, schedule, discRpm, discTargetRpm, releaseMs}` |
 | POST | `/api/dispense` | | `{ok}` or 409 `{ok:false, error}` |
 | GET | `/api/schedule` | | `[{time:"HH:MM", on:true}, ...]` |
 | POST | `/api/schedule` | the same list | `{ok}` or 400 |

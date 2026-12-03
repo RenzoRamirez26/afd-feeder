@@ -11,6 +11,8 @@ bool  hal_isSimulated();
 // One load cell: the weigh tray under the feed wheel. It says how much feed each round really was.
 // The hopper has no scale; the sketch counts its level down from each refill.
 float hal_readTrayGrams();      // tared, averaged reading; NAN if the HX711 is not answering
+float hal_trayGramsNow();       // one unaveraged reading if the HX711 has one ready, else NAN. Never waits, so the
+                                // disc's speed loop keeps running; noisy while the disc turns
 void  hal_tareTray();           // zero it with the tray empty
 
 // Scatter disc motor: an H-bridge with its own current limit, and a Hall switch that times the disc's turns

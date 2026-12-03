@@ -242,7 +242,7 @@ def test_sway_limit_round_trip():
 
 def test_counter_turn_conserves_angular_momentum():
     rpm = m.counter_turn_rpm(300.0)
-    feeder = (m.P.feeder_mass_empty - m.P.disc_mass) * m.P.feeder_gyration**2
+    feeder = (m.P.feeder_mass_empty - m.P.disc_mass - m.P.ring_mass) * m.P.feeder_gyration**2
     assert rpm * feeder == pytest.approx(300.0 * m.disc_inertia())
     assert m.counter_turn_rpm(300.0, feed_kg=3.1) < rpm  # a full hopper turns more slowly
 
@@ -282,8 +282,11 @@ def test_drive_volts_and_drive_torque_are_inverses():
     assert m.drive_torque(0.0, 8.4, limit=m.P.current_limit)[1] == m.P.current_limit  # a jam sits at the driver's limit
 
 
-def test_one_round_takes_about_all_the_discs_angular_momentum():
-    assert m.round_momentum_share(165.0) == pytest.approx(1.0, abs=0.2)
+def test_one_round_takes_about_all_the_printed_discs_angular_momentum_and_a_third_with_the_ring():
+    share = m.round_momentum_share(165.0)
+    assert share == pytest.approx(0.3, abs=0.08)
+    assert share * m.disc_only_inertia() / m.printed_disc_inertia() == pytest.approx(1.0, abs=0.2)
+    assert m.P.ring_mass == pytest.approx(0.39, abs=0.03) and m.ring_inertia() > 2 * m.printed_disc_inertia()
 
 
 def test_the_motor_has_speed_in_hand_on_a_low_battery_with_stiff_bearings():
@@ -313,7 +316,7 @@ def test_fixed_duty_misses_and_the_firmware_holds(drive):
     assert d.boost_low[0] > 0.8 * m.FW["DISC_RPM"], "the same floor the PC harness checks"
     assert d.loop_land[0] < d.boost_land[0], "the boost earns its place"
     dump = next(row for row in d.table if row["release"] == 0.1 and row["mode"] == "fw")
-    assert dump["low"][1] < 0.7 * m.FW["DISC_RPM"], "a round dumped in 0.1 s takes the disc's speed whatever the loop does"
+    assert dump["low"][0] > 0.75 * m.FW["DISC_RPM"], "with the ring, even a round dumped in 0.1 s leaves the disc its speed"
     assert max(row["amps"] for row in d.table) <= m.P.current_limit + 1e-9
 
 
@@ -332,7 +335,10 @@ def test_the_firmware_with_wrong_estimates(drive):
     dd, d = drive
     assert m.STIFF_DRAG in d.drag_ok, "bearings half again as stiff as the range: the round still goes out"
     assert d.stiff_land[0] < d.stiff_land_high[0], "and a higher current limit brings it back toward midway"
-    assert d.heavy_ok and d.dead_ok
+    assert d.bare_ok and d.dead_ok, "the same constants throw every round with the ring left off"
+    assert d.bare_land[0] > 0.48 and d.bare_land[1] < 0.66 and d.bare_low < d.boost_low[0], "the ring holds the speed better"
+    bare = dd.firmware_round(m.P.battery_low, m.DRAGS["high"], 0.1, inertia=m.printed_disc_inertia() / m.disc_only_inertia())
+    assert dd._summary(bare.rows)[0] < 0.7 * m.FW["DISC_RPM"], "without it, a round dumped in 0.1 s takes the disc's speed"
     stalled = dd.firmware_round(m.P.battery_full, 2 * d.stall_torque, d.release)
     assert stalled.cancelled == "jam" and stalled.t_open is None, "drag beyond the motor's torque at the limit is a jam"
     blind = dd.firmware_round(7.4, m.P.seal_drag, d.release, dead_tach=True)
@@ -343,5 +349,6 @@ def test_the_simulation_settles_where_the_steady_state_says(drive):
     dd, _ = drive
     duty0 = m.drive_volts(165.0, m.P.seal_drag + m.vane_air_torque(165.0))[0] / 7.4
     trace = dd.simulate("open", 8.4, m.DRAGS["low"], 0.68, duty0, 165.0)
-    before_release = [rpm for t, rpm, _, flow in trace if 2.3 < t < 2.5 and not flow]
+    ramp = m.FW["MOTOR_RAMP_MS"] / 1000
+    before_release = [rpm for t, rpm, _, flow in trace if ramp + 2.3 < t < ramp + 2.5 and not flow]
     assert before_release[-1] == pytest.approx(m.disc_top_rpm(duty0 * 8.4, m.DRAGS["low"]), abs=1.5)

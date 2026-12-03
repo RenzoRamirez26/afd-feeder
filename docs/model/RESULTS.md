@@ -18,7 +18,7 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 5. **Pellets on the flat of the disc do not move below about 94 RPM.** Friction and the vane's push hold them until then. Pellets that land on the cone slide off it at any speed: its 40° slope is steeper than the 25° sliding angle.
 
-6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.4 s once the shutter is open. The firmware keeps the shutter open 2.5 s and spins 2.5 s more, which is ample; the disc test can shorten both.
+6. **A pellet is on the disc for about 0.13 s** once a vane reaches it. The tray empties through its four holes in about 0.4 s once the shutter is open. The firmware weighs the tray while it empties and closes the shutter 0.3 s after 3 readings in a row show under 12 g, or after 2.5 s if the tray never reads empty (feed hanging in a funnel, which the weighing after the disc stops then reports). The disc spins 2.5 s more, which is ample; the disc test can shorten it.
 
 7. **A slot fills a pocket fast enough.** A pocket of 3.1 g fills in about 119 ms or less for pellets; the wheel takes 1.1 s per turn. The slot is 10 mm wide at its inner end (3.4 widths of a 3 mm pellet) and a 14 mm circle fits in it. The flow formula is for free-flowing grains. A 0.5 mm crumble can stick together and bridge, which the formula does not see: test it with real crumble.
 
@@ -26,13 +26,13 @@ Numbers marked ASSUMPTION are placeholders until the bench tests below are done.
 
 9. **Weigh only when the feeder hangs still.** For an error under 2 g on one round, the swing must be under 4.6°. Averaging the reading over one full swing (2.3 s on a 1 m line) removes most of it.
 
-10. **Hung from one line, the feeder turns when the disc starts.** Nothing stops it turning about the rod. With the disc at 165 RPM the feeder turns the other way at about 14 RPM empty and 9 RPM full, and stops when the disc stops. That winds the line. Two lines to the eye, or a hook that cannot turn, hold it still.
+10. **Hung from one line, the feeder turns when the disc starts.** Nothing stops it turning about the rod. With the disc at 165 RPM the feeder turns the other way at about 41 RPM empty and 24 RPM full, and stops when the disc stops. That winds the line. Two lines to the eye, or a hook that cannot turn, hold it still.
 
-11. **A round takes about 29 s** (10 turns of the wheel), and a feeding 5.5 min for three rounds or 12.9 min for six, with 120 s between rounds. Watch how long the fish take to clear one round and set the gap to that. Sinking feed (AquaMax 300) needs a shorter gap than floating feed.
+11. **A round takes about 29 s** (10 turns of the wheel), and a feeding 5.4 min for three rounds or 12.9 min for six, with 120 s between rounds. Watch how long the fish take to clear one round and set the gap to that. Sinking feed (AquaMax 300) needs a shorter gap than floating feed.
 
-12. **The disc must be driven while a round leaves.** One round carries off 100 % of the angular momentum the disc holds at 165 RPM. Through 28 mm mouths it leaves in 0.31 s (0.5 mm feed, the fastest) to 0.43 s (3 mm pellets), and for that time the motor must give about 94 mN·m more than the 50 mN·m the bearings take. The driver's current limit allows 190 mN·m in all, so the disc still slows while a round leaves. Through the first 44 mm mouths a round left in about 0.1 s, faster than any motor this size can answer.
+12. **The disc must be driven while a round leaves.** One round carries off 30 % of the angular momentum the disc holds at 165 RPM with the 394 g flywheel ring bolted under it (100 % without the ring). Through 28 mm mouths it leaves in 0.31 s (0.5 mm feed, the fastest) to 0.43 s (3 mm pellets), and for that time the motor must give about 94 mN·m more than the 50 mN·m the bearings take. The driver's current limit allows 190 mN·m in all, so the disc still slows while a round leaves. Through the first 44 mm mouths a round left in about 0.1 s, faster than any motor this size can answer.
 
-13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a fixed duty gives: from 108 to 221 RPM with no feed, and with a round leaving, its middle 80 % lands anywhere from 0.12 to 0.74 m out. The firmware reads the disc's speed from a Hall switch, holds it, and adds a boost when it opens the shutter: the middle 80 % of a round then lands 0.52 to 0.64 m out (target 0.61 m) across battery volts, bearing drag from 10 to 100 mN·m and every feed size; the disc dips to 140 RPM at worst. While spinning up it peaks at 179 RPM at most, and the shutter opens 2.1 to 2.3 s after the motor starts, once the reading has stayed within 5 % of the set speed for 0.3 s. Holding 165 RPM takes 0.28 to 0.88 A; a jammed disc would draw 3.9 A, which the driver limits to 1.47 A. Details in section 6.
+13. **A fixed duty cannot hold the speed; a loop can.** Battery volts and bearing drag both move the speed a fixed duty gives: from 108 to 221 RPM with no feed, and with a round leaving, its middle 80 % lands anywhere from 0.12 to 0.78 m out. The firmware reads the disc's speed from a Hall switch, holds it, and adds a boost when it opens the shutter: the middle 80 % of a round then lands 0.57 to 0.64 m out (target 0.61 m) across battery volts, bearing drag from 10 to 100 mN·m and every feed size; the disc dips to 154 RPM at worst. While spinning up it peaks at 174 RPM at most, and the shutter opens 2.8 to 3.4 s after the motor starts, once the reading has stayed within 5 % of the set speed for 0.3 s. Holding 165 RPM takes 0.28 to 0.88 A; a jammed disc would draw 3.9 A, which the driver limits to 1.47 A. Details in section 6.
 
 ## Measure these first
 
@@ -125,11 +125,11 @@ By feed size, with the disc 30 cm above the water:
 | 1.0 m | 2.3 s |
 | 2.0 m | 3.1 s |
 
-Reaching 165 RPM in 1.5 s takes 29 mN·m, which the hanger has to hold if the feeder is not to turn.
+Reaching 165 RPM in 2.5 s takes 50 mN·m, which the hanger has to hold if the feeder is not to turn.
 
 ## 6. Disc drive
 
-Motor at its own shaft: 2.18 Ω, 0.0690 V·s/rad, 0.0555 N·m/A. Every N·m of load at the disc costs 672 RPM at a fixed duty. Disc inertia 2.02 g·m² (from the CAD mass; weigh the print). The motor's own rotor adds flywheel effect that is not counted.
+Motor at its own shaft: 2.18 Ω, 0.0690 V·s/rad, 0.0555 N·m/A. Every N·m of load at the disc costs 672 RPM at a fixed duty. Disc inertia 6.73 g·m²: the printed spreader 2.02 and the steel ring 4.72 (from the CAD; weigh both). The motor's own rotor adds flywheel effect that is not counted.
 
 | Bearing drag | Motor volts for the run speed | Amps | Duty at low / 7.4 V / full battery |
 |---|---|---|---|
@@ -143,30 +143,30 @@ One round, simulated at the four corners of battery (6.6 and 8.4 V) and bearing 
 
 | Round leaves over | Control | Lowest speed | Middle 80 % of the round lands | Peak current |
 |---|---|---|---|---|
-| 0.10 s | fixed duty | 61 to 116 RPM | 0.12 to 0.74 m | 1.47 A |
-| 0.10 s | duty scaled by battery volts | 74 to 102 RPM | 0.12 to 0.65 m | 1.45 A |
-| 0.10 s | speed loop, no boost | 86 to 93 RPM | 0.12 to 0.57 m | 1.47 A |
-| 0.10 s | speed loop and boost: the firmware | 87 to 110 RPM | 0.15 to 0.57 m | 1.47 A |
-| 0.31 s | fixed duty | 79 to 155 RPM | 0.12 to 0.74 m | 1.34 A |
-| 0.31 s | duty scaled by battery volts | 94 to 135 RPM | 0.33 to 0.65 m | 1.25 A |
-| 0.31 s | speed loop, no boost | 125 to 128 RPM | 0.47 to 0.58 m | 1.47 A |
-| 0.31 s | speed loop and boost: the firmware | 140 to 158 RPM | 0.52 to 0.61 m | 1.47 A |
-| 0.43 s | fixed duty | 85 to 168 RPM | 0.12 to 0.74 m | 1.26 A |
-| 0.43 s | duty scaled by battery volts | 101 to 146 RPM | 0.37 to 0.65 m | 1.18 A |
-| 0.43 s | speed loop, no boost | 134 to 140 RPM | 0.51 to 0.58 m | 1.47 A |
-| 0.43 s | speed loop and boost: the firmware | 145 to 146 RPM | 0.57 to 0.64 m | 1.47 A |
-| 2.50 s | fixed duty | 103 to 209 RPM | 0.38 to 0.77 m | 1.11 A |
-| 2.50 s | duty scaled by battery volts | 125 to 181 RPM | 0.46 to 0.67 m | 1.08 A |
-| 2.50 s | speed loop, no boost | 157 to 163 RPM | 0.59 to 0.61 m | 1.47 A |
-| 2.50 s | speed loop and boost: the firmware | 137 to 142 RPM | 0.57 to 0.67 m | 1.47 A |
+| 0.10 s | fixed duty | 85 to 169 RPM | 0.12 to 0.78 m | 1.32 A |
+| 0.10 s | duty scaled by battery volts | 102 to 147 RPM | 0.38 to 0.68 m | 1.27 A |
+| 0.10 s | speed loop, no boost | 128 to 134 RPM | 0.48 to 0.62 m | 1.47 A |
+| 0.10 s | speed loop and boost: the firmware | 132 to 142 RPM | 0.50 to 0.62 m | 1.47 A |
+| 0.31 s | fixed duty | 89 to 178 RPM | 0.12 to 0.78 m | 1.32 A |
+| 0.31 s | duty scaled by battery volts | 107 to 155 RPM | 0.40 to 0.68 m | 1.27 A |
+| 0.31 s | speed loop, no boost | 141 to 146 RPM | 0.53 to 0.63 m | 1.47 A |
+| 0.31 s | speed loop and boost: the firmware | 154 to 166 RPM | 0.57 to 0.63 m | 1.47 A |
+| 0.43 s | fixed duty | 91 to 182 RPM | 0.19 to 0.78 m | 1.32 A |
+| 0.43 s | duty scaled by battery volts | 110 to 158 RPM | 0.41 to 0.68 m | 1.27 A |
+| 0.43 s | speed loop, no boost | 147 to 152 RPM | 0.55 to 0.62 m | 1.47 A |
+| 0.43 s | speed loop and boost: the firmware | 157 to 163 RPM | 0.59 to 0.64 m | 1.47 A |
+| 2.50 s | fixed duty | 103 to 209 RPM | 0.38 to 0.78 m | 1.32 A |
+| 2.50 s | duty scaled by battery volts | 125 to 181 RPM | 0.46 to 0.69 m | 1.27 A |
+| 2.50 s | speed loop, no boost | 162 to 164 RPM | 0.60 to 0.62 m | 1.47 A |
+| 2.50 s | speed loop and boost: the firmware | 153 to 154 RPM | 0.57 to 0.68 m | 1.47 A |
 
 `DISC_VOLTS_PER_RPM`, `DISC_VOLTS_OFFSET` and `DISC_BOOST_VOLTS` in `config.h` are this model's numbers (0.0217 V per RPM, 1.16 V, 1.37 V, the last sized on the 2 mm pellet); `tests/test_feed_model.py` fails if they drift apart.
 
 What the firmware does when an estimate is wrong:
 
-- **Stiffer bearings.** The current limit gives 190 mN·m at the disc. At 150 mN·m of drag a round still goes out, but the motor has little left for the feed: the middle 80 % lands 0.38 to 0.58 m out. With R3 changed from 10 kΩ to 22 kΩ (limit 2.0 A) it lands 0.48 to 0.63 m out; that also calls for the 5 A fuse. Rounds still go out at (mN·m): 150, 170; beyond that the disc does not start and the firmware reports a jam. Measure the drag before choosing.
-- **A heavier disc.** The motor's rotor is not counted. Taking it as a second disc's worth of inertia, every round still goes out, landing 0.56 to 0.60 m out. More inertia helps.
-- **No pulse from the Hall switch.** The round still goes out at the model's duty, with a warning: it lands 0.46 to 0.69 m out, as a fixed duty does.
+- **Stiffer bearings.** The current limit gives 190 mN·m at the disc. At 150 mN·m of drag a round still goes out, but the motor has little left for the feed: the middle 80 % lands 0.52 to 0.62 m out. With R3 changed from 10 kΩ to 22 kΩ (limit 2.0 A) it lands 0.54 to 0.62 m out; that also calls for the 5 A fuse. Rounds still go out at (mN·m): 150, 170; beyond that the disc does not start and the firmware reports a jam. Measure the drag before choosing.
+- **The ring left off.** The same firmware constants work without it: every round still goes out, landing 0.52 to 0.64 m out, with the disc dipping to 140 RPM. With the ring it lands 0.57 to 0.64 m out and dips to 154 RPM. The ring costs 394 g, a slower start (the ramp is 2.5 s) and 50 mN·m of twist on the hanger while the disc speeds up.
+- **No pulse from the Hall switch.** The round still goes out at the model's duty, with a warning: it lands 0.46 to 0.68 m out, as a fixed duty does.
 
 ## Inputs
 
@@ -206,7 +206,8 @@ What the firmware does when an estimate is wrong:
 | battery_full | 8.4 V | datasheet | two lithium-ion cells |
 | current_limit | 1.47 A | datasheet | DRV8874 carrier, R3 = 10 k, SLEEP at 3.3 V: 1.65 V over 1.13 V per A |
 | disc_mass | 0.28 kg | CAD | spreader and its gear, 236 cm3 of resin at 1.2 g/cm3; weigh the print |
-| feeder_mass_empty | 4.9 kg | CAD | 3.0 L of printed parts at 1.2 g/cm3 plus about 1.2 kg bought; weigh it |
+| ring_mass | 0.394484 kg | CAD | flywheel ring under the disc: 4 mm stainless plate, 236 mm across, 200 mm bore; weigh it |
+| feeder_mass_empty | 5.3 kg | CAD | 3.0 L of printed parts at 1.2 g/cm3, about 1.2 kg bought, the ring; weigh it |
 | feeder_gyration | 0.08 m | ASSUMPTION | radius of gyration of the feeder about the rod; most mass is near 0.09 m |
 | tray_tare_g | 190 g | CAD | tray, shutter, servo and link: what the load cell carries empty |
 | line_length | 1 m | ASSUMPTION | site number; results are given for 0.5 to 2 m |
