@@ -58,7 +58,39 @@ Feed: Purina AquaMax, sized for anything from 0.5 mm crumble to a 3 mm pellet. T
   </tr>
 </table>
 
-More drawings (plans, power, the gaps feed can reach, the fit-test print) are in [`cad/README.md`](cad/README.md), and where the feed lands is in
+<p align="center">
+  <a href="docs/drawings/AFD_exploded_view.svg"><img src="docs/drawings/AFD_exploded_view.png" alt="Exploded view: the path the feed takes" width="820"></a><br>
+  <sub><b>Exploded view</b> · the amber band is the path a portion of feed takes, from the fill cap to the spreader's vanes</sub>
+</p>
+
+### Drawings
+
+The drawing set is [`docs/drawings/AFD_module_drawings.pdf`](docs/drawings/AFD_module_drawings.pdf): 12 A2 sheets with top, front,
+right and isometric views and the sections of each module. Four of them:
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="docs/drawings/AFD_module_drawings.pdf"><img src="docs/images/drawings/sheet_01_hopper_outside.png" width="400"></a><br><sub><b>Hopper</b> · outside views</sub></td>
+    <td align="center"><a href="docs/drawings/AFD_module_drawings.pdf"><img src="docs/images/drawings/sheet_04_metering_section_a.png" width="400"></a><br><sub><b>Metering module</b> · section A-A</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/drawings/AFD_module_drawings.pdf"><img src="docs/images/drawings/sheet_08_spreader_outside.png" width="400"></a><br><sub><b>Spreader</b> · outside views</sub></td>
+    <td align="center"><a href="docs/drawings/AFD_module_drawings.pdf"><img src="docs/images/drawings/sheet_11_base_section_a.png" width="400"></a><br><sub><b>Base</b> · section A-A</sub></td>
+  </tr>
+</table>
+
+The same exploded view with other subjects ([how they were designed](docs/design/exploded_view.md)):
+
+<table align="center">
+  <tr>
+    <td align="center"><a href="docs/drawings/AFD_exploded_view_names.svg"><img src="docs/drawings/AFD_exploded_view_names.png" width="270"></a><br><sub><b>The six main parts</b></sub></td>
+    <td align="center"><a href="docs/drawings/AFD_exploded_view_electronics.svg"><img src="docs/drawings/AFD_exploded_view_electronics.png" width="270"></a><br><sub><b>Electronics, sensors, motors</b></sub></td>
+    <td align="center"><a href="docs/drawings/AFD_exploded_view_parts.svg"><img src="docs/drawings/AFD_exploded_view_parts.png" width="270"></a><br><sub><b>Every level, numbered</b></sub></td>
+  </tr>
+</table>
+
+The drawings give no tolerances and nothing has been built from them. More drawings (plans, power, the gaps feed can reach, the
+fit-test print) are in [`cad/README.md`](cad/README.md), and where the feed lands is in
 [`docs/model/RESULTS.md`](docs/model/RESULTS.md). The first mock-ups (a 350 mm flinger disc, a valve plate, a funnel) and their
 [disc drawing](docs/drawings/AFD_flinger_disc_drawing.pdf) are kept in `cad/` as history; the rod layout replaces them.
 
@@ -167,6 +199,11 @@ byte-for-byte).
   <sub>Rev E · 100 × 80 mm · 2 layers · 33 parts, 33 nets · <b>routed</b>: front red, back blue, ground pours not drawn</sub>
 </p>
 
+How it is routed: the power tracks are drawn by hand on the front, 1.5 mm wide where the full battery current flows
+(3.2 A at a 10 °C rise; the fuse is 3 A) and 1.0 mm for the disc motor and the 5 V rail; the signal tracks are placed by
+the router and kept in `routes.json`; both sides have a ground pour. KiCad's design-rule check with the pours filled
+reports 0 errors and 0 unconnected items. Not built or ordered yet.
+
 | Block | Parts on the board |
 |---|---|
 | Power | 2S pack → inline 3 A fuse → panel switch → J1 → Q2 P-MOSFET reverse protection → SW1 (bridged) → VBAT; Pololu D24V22F5 → 5 V → DevKit VIN; 100k/33k divider → GPIO34 |
@@ -204,11 +241,13 @@ docs/
 
 | Doc No. | Title | Rev | Where |
 |---|---|:-:|---|
-| AFD-001 | Bill of Materials | D | [docs/bom](docs/bom) |
-| AFD-002 | System Architecture | B | [docs/architecture](docs/architecture) |
-| AFD-003 | ESP32 Firmware | B | [software/firmware](software/firmware) |
+| AFD-001 | Bill of Materials | G | [docs/bom](docs/bom) |
+| AFD-002 | System Architecture | D | [docs/architecture](docs/architecture) |
+| AFD-003 | ESP32 Firmware | F | [software/firmware](software/firmware) |
 | AFD-004 | Flinger Disc Drawing (earlier layout) | A | [docs/drawings](docs/drawings) |
-| AFD-005 | Controller Carrier PCB | B | [hardware/pcb](hardware/pcb) |
+| AFD-005 | Controller Carrier PCB | E | [hardware/pcb](hardware/pcb) |
+| — | Module drawings, 12 sheets | A | [docs/drawings](docs/drawings/AFD_module_drawings.pdf) |
+| — | Exploded view (feed path) and five variants | v3 | [docs/drawings](docs/drawings), [design record](docs/design/exploded_view.md) |
 | — | Project Charter | draft | Claude Docs, linked from [docs/README.md](docs/README.md) |
 | — | Physical Model & Signaling Concept | draft | Claude Docs |
 | — | Mathematical & Physical Model | draft | Claude Docs |

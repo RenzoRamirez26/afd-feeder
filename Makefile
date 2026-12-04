@@ -60,6 +60,7 @@ modules:
 	cad run cad/scripts/module_drawings.py
 	cad run cad/scripts/exploded_view.py
 	$(PY) cad/scripts/exploded_sheet.py
+	$(PY) docs/drawings/make_previews.py
 
 lint:
 	ruff check software/sim software/tools software/telemetry cad/scripts docs tests hardware/pcb/check_board.py hardware/pcb/route_board.py

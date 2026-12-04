@@ -170,3 +170,14 @@ def test_the_drawing_set_has_a_sheet_for_each_view_and_section():
 def test_each_module_has_a_model_file_to_look_at():
     for module in MODULES:
         assert (ROOT / "cad" / "exports" / "modules" / f"afd_{module}.glb").stat().st_size > 50_000
+
+
+def test_every_picture_the_readme_shows_is_in_the_repo():
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    shown = re.findall(r'<img src="([^"]+)"', readme)
+    assert len(shown) >= 12
+    for src in shown:
+        if not src.startswith("http"):
+            assert (ROOT / src).is_file(), f"the README shows {src}, which is not in the repo"
+    for name in ("AFD_exploded_view.png", "sheet_04_metering_section_a.png", "afd_controller_placement.svg"):
+        assert name in readme
