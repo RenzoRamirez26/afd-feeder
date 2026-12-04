@@ -176,3 +176,8 @@ Change `gen_kicad.py`, never the `.kicad_pcb`: a test fails if the board and its
 - Reverse-polarity protection is a P-MOSFET (Q2) rather than a diode: no 0.3–0.5 V lost from an already-low 2S pack.
 - Battery divider 100k/33k matches `BATTERY_DIVIDER 133/33` in `config.h`; 8.4 V → 2.08 V at the ADC.
 - All through-hole on purpose: hand-solderable in the lab, and any part can be replaced.
+
+## License
+
+The board design files are licensed under [CERN-OHL-P-2.0](../../LICENSES/CERN-OHL-P-2.0.txt).
+Copyright (c) 2026 Lorenzo Ramirez and Ramon Reyes.

@@ -148,3 +148,8 @@ under its sloped floor; print it flange-down. The gear mesh was checked at one r
 
 **Measure before printing:** the gearbox face (assumed 22 mm pilot, 4 × M3 on a 28 mm circle) and the D-flat depth
 (assumed 0.5 mm). Both are named constants at the top of the script.
+
+## License
+
+The CAD model, its scripts and its exports are licensed under [CERN-OHL-P-2.0](../LICENSES/CERN-OHL-P-2.0.txt).
+Copyright (c) 2026 Lorenzo Ramirez and Ramon Reyes.

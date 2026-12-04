@@ -9,6 +9,10 @@ authors:
   - family-names: Reyes
     given-names: Ramon
     affiliation: Delaware State University
+license:
+  - MIT
+  - CERN-OHL-P-2.0
+  - CC-BY-4.0
 repository-code: "https://github.com/RenzoRamirez26/afd-feeder"
 url: "https://github.com/RenzoRamirez26/afd-feeder"
 preferred-citation:
