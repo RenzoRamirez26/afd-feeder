@@ -1,5 +1,5 @@
 # Project verbs. Run `make` with no target to list them.
-.PHONY: help sim sim-locked embed demo-sync qr test firmware-test lint telemetry-up telemetry-down bridge cad drawing arch bom model docs clean
+.PHONY: help sim sim-locked embed demo-sync qr test firmware-test modules lint telemetry-up telemetry-down bridge cad drawing arch bom model docs clean
 
 PY ?= python3
 
@@ -17,6 +17,7 @@ help:
 	@echo "  make bridge         feeder /api/status -> InfluxDB every 10 s (BRIDGE_ARGS=\"--feeder http://<ip>\")"
 	@echo "  make cad        regenerate STEP/STL for all mockup parts into cad/exports"
 	@echo "  make drawing    regenerate the flinger disc drawing into docs/drawings"
+	@echo "  make modules    the four modules as models, their drawing set and the exploded view (needs text-to-cad's cad)"
 	@echo "  make arch       regenerate the architecture diagram (SVG, PDF, draw.io)"
 	@echo "  make bom        regenerate the bill of materials PDF"
 	@echo "  make model      run the feed delivery model: docs/model/RESULTS.md and its plots"
@@ -53,6 +54,12 @@ firmware-test:
 	BUILD_DIR=$(FW_BUILD) PLANT=windup tests/firmware/run.sh
 	BUILD_DIR=$(FW_BUILD) PLANT=pinch tests/firmware/run.sh
 	BUILD_DIR=$(FW_BUILD) RING=0 tests/firmware/run.sh
+
+modules:
+	cad run cad/layout/modules.py
+	cad run cad/scripts/module_drawings.py
+	cad run cad/scripts/exploded_view.py
+	$(PY) cad/scripts/exploded_sheet.py
 
 lint:
 	ruff check software/sim software/tools software/telemetry cad/scripts docs tests hardware/pcb/check_board.py hardware/pcb/route_board.py

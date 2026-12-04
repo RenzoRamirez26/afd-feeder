@@ -125,7 +125,11 @@ def main():
         "CELL",
     )
     data = dict(
-        info={k: ({n: round(g, 2) for n, g in v.items()} if isinstance(v, dict) else round(v, 2)) for k, v in info.items()},
+        info={
+            k: ({n: round(g, 2) for n, g in v.items()} if isinstance(v, dict) else round(v, 2))
+            for k, v in info.items()
+            if k != "owner"  # which module each part belongs to: for cad/layout/modules.py, not for the sheets
+        },
         const={k: getattr(rf, k) for k in names},
         cables={k: [[round(v, 2) for v in pt] for pt in pts] for k, (pts, _) in rf.cable_routes().items()},
         linkage=dict(closed=rf.linkage(rf.PIN_CLOSED), open=rf.linkage(rf.PIN_OPEN)),

@@ -18,6 +18,7 @@ Thumbs.db
 # CAD scratch (keep the committed exports in cad/exports)
 cad/scripts/output/
 *.step.bak
+cad/exports/modules/*.step
 *.3mf
 .ruff_cache/
 .pytest_cache/

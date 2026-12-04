@@ -169,6 +169,7 @@ ROD_TOP = HOP_Z + HOP_H + 45.0
 
 FORM_3L = (335.0, 200.0, 300.0)
 
+MODULES = ("hopper", "metering", "spreader", "base", "rod")
 GROUPS = {  # colour code, one colour per module
     "Hopper": "#cfe0ee",
     "Feed": "#e8741c",
@@ -303,10 +304,14 @@ def vane(top, steps=28):
     """One curved vane: it stands VANE_H tall on the cone, follows its slope down, and runs out to the rim."""
     radii = [VANE_R0 + (VANE_R1 - VANE_R0) * k / steps for k in range(steps + 1)]
     half = lambda r: math.degrees(VANE_T / 2 / (r * math.cos(math.radians(VANE_LAG_DEG))))  # noqa: E731
-    outline = [pol(r, vane_angle(r) + half(r)) for r in radii] + [pol(r, vane_angle(r) - half(r)) for r in reversed(radii)]
+    front = [pol(r, vane_angle(r) + half(r)) for r in radii]
+    back = [pol(r, vane_angle(r) - half(r)) for r in reversed(radii)]
     with bd.BuildSketch() as sk:
-        with bd.BuildLine():
-            bd.Polyline(*outline, close=True)
+        with bd.BuildLine():  # each flank is one smooth curve through its points, so a vane has two faces, not 56 facets
+            bd.Spline(*front)
+            bd.Line(front[-1], back[0])
+            bd.Spline(*back)
+            bd.Line(back[-1], front[0])
         bd.make_face()
     prism = bd.extrude(sk.sketch, 80).translate((0, 0, DISC_Z))
     low, high = surface_z(VANE_R0, top), surface_z(CONE_R, top)
@@ -1015,11 +1020,22 @@ def build(plant=None):
     "gap" (funnel mouths 1 mm above the shutter), "loose" (a crumb of the lid that touches nothing) or "tach" (the
     disc's Hall switch 1 mm too low)."""
     kit = Kit()
+    owner = {}  # which module each part belongs to: the one whose function made it, screws and pins included
+
+    def own(module, parts):
+        owner.update({p.label: module for p in parts})
+        owner.update({s.label: module for s in kit.items if s.label not in owner})
+
     rod = rod_parts(kit)
+    own("rod", rod)
     base, brg_z = base_parts(kit, plant)
+    own("base", base)
     spreader, disc_top = spreader_parts(kit, brg_z)
+    own("spreader", spreader)
     fixed, weighed, m = metering_parts(kit)
+    own("metering", fixed + weighed)
     hopper, hopper_feed = hopper_parts(kit)
+    own("hopper", hopper)
     wz = m["wheel_z"]
     pocket_feed = at_angles(lambda: slot(WHEEL_H - 0.4, wz + 0.2, grow=-0.2, deg=-0.6), INLETS)
     one_funnel = funnel(0.0).volume / 1000  # cm3, measured from the solid
@@ -1056,6 +1072,10 @@ def build(plant=None):
 
     w_labels = {w.label for w in weighed} | {s.label for s in kit.items if s.weighed}
     solids = kit.cut(rod + base + spreader + fixed + weighed + hopper) + kit.items + cable_parts()
+    # the cable down the rod's bore goes with the rod, the two it splits into with the base, the rest with the bays
+    cable_owner = {"cable_base": "rod", "cable_disc_motor": "base", "cable_disc_tach": "base"}
+    owner.update({s.label: cable_owner.get(s.label, "metering") for s in solids if s.group == "Cables"})
+    assert {s.label for s in solids} == set(owner) and set(owner.values()) == set(MODULES), "a part belongs to no module"
     clashes = []
     for i, a in enumerate(solids):
         for b in solids[i + 1 :]:
@@ -1128,6 +1148,7 @@ def build(plant=None):
         servo_swing=swing,
         link_worst=worst,
         screws=len(kit.items),
+        owner=owner,
     )
     return solids, feed, info
 

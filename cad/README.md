@@ -21,6 +21,46 @@ charging jack, toggle switch) are drawn as the named parts in `docs/contract.md`
 steel flywheel ring on six screws (`docs/print-fits.md`). The fit test also builds the
 optional 24 mm mouth liner and stops if it does not seat in its funnel; a sixth planted fault proves that check. The numbers and their sources are in `docs/contract.md`.
 
+### The four modules, their drawings and the exploded view
+
+```
+cad run cad/layout/modules.py             # hopper, metering, spreader, base and rod as models of their own
+cad run cad/scripts/module_drawings.py    # docs/drawings/AFD_module_drawings.pdf, 12 A2 sheets
+cad run cad/scripts/exploded_view.py      # the exploded view's edges and faces, into cad/previews/_exploded.*
+python3 cad/scripts/exploded_sheet.py     # docs/drawings/AFD_exploded_view.svg, .pdf and .png
+```
+
+`modules.py` draws nothing new: it sorts the feeder's 120 parts into the module whose function made them and stops
+if a part is in none or in two, or if the five together are not the whole feeder. Each module keeps its place on the
+rod (z = 0 is the underside of the base). The models are in `cad/exports/modules/` as GLB files; the STEP files are
+written beside them by the same command and are not kept in git.
+
+| Module | Parts | Printed | Bought | Screws and pins | Size, mm | On the rod, z |
+|---|---|---|---|---|---|---|
+| Hopper | 7 | 3 | 0 | 4 | 194 x 211 x 306 | 241 to 547 |
+| Metering and its electronics | 72 | 11 | 20 | 30 | 330 x 237 x 234 | 153 to 387 |
+| Spreader | 18 | 4 | 8 | 6 | 240 x 240 x 99 | 62 to 161 |
+| Base | 16 | 4 | 2 | 8 | 170 x 170 x 87 | 0 to 87 |
+| Rod | 7 | 3 | 0 | 3 | 35 x 25 x 619, and its cable | 8 to 627 |
+
+The drawing set has, for each module, one sheet with top, front, right and isometric views and one sheet for each
+section through the rod's axis, with the main parts named; the rod is on one sheet. Views are projected from the
+models and dimensions are measured from them. They give no tolerances, the outside views have no hidden lines, the
+sections are not hatched, and cables are left off. Nothing has been built from them.
+
+The exploded view pulls the feeder apart along the rod in 27 levels (`LEVELS` in `modules.py`), in three columns so
+the sheet stays readable. It is about one thing, the path a portion of feed takes: the parts the feed touches in navy
+with flat tints, every other part in grey, and the feed itself as a see-through amber band from the fill cap to the
+spreader's vanes, with a numbered lowercase label and one line of facts for each level. It is all vector, in named layers, so it opens in Illustrator or Inkscape with every line
+editable. The style, the decisions behind it and its pass/fail checklist are in
+[`docs/design/exploded_view.md`](../docs/design/exploded_view.md); the first version is kept beside it as
+`AFD_exploded_view_v1` and `_v2`.
+
+The second step is plain Python: it needs `numpy`, `opencv-python-headless` and `pillow`, `rsvg-convert` for the
+PDF and PNG, and the Inter font (without Inter it estimates label widths and says so).
+
+![Exploded view](../docs/drawings/AFD_exploded_view.png)
+
 ![Sections](previews/rod_feeder_sections.png)
 ![Plans](previews/rod_feeder_plans.png)
 ![Power](previews/rod_feeder_power.png)

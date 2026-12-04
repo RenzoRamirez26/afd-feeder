@@ -5,4 +5,6 @@ reportlab
 segno        # QR code for the dashboard URL (make qr)
 matplotlib
 numpy        # feed delivery model (make model)
+opencv-python-headless  # the exploded view's sheet (make modules)
+pillow                  # ... and the width of its labels
 # cadquery   # uncomment to regenerate STEP/STL exports (large install)

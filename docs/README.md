@@ -18,7 +18,8 @@ from the doc's menu when a snapshot needs to go in this folder.
 - `contract.md` — every number the design hangs on and where it came from. `decisions.md` — what was decided and why. `print-fits.md` — resin fits and the fit-test print.
 - `bom/` — `generate_bom.py` builds the bill of materials PDF (Rev. D is the rod layout).
 - `model/` — `feed_model.py` (`make model`) follows the feed from the hopper to where it lands in the tank and writes `RESULTS.md` with three plots. It reads its geometry from `cad/layout/rod_feeder.py` and its timing from `config.h`.
-- `drawings/` — the dimensioned drawing of the first flinger disc (earlier layout). The rod layout's drawings are in `cad/previews/`.
+- `drawings/` — `AFD_module_drawings.pdf`: top, front, right and isometric views and the sections of each of the four modules and the rod (12 A2 sheets, from `cad/scripts/module_drawings.py`). `AFD_exploded_view.svg` (also PDF and PNG): the whole feeder pulled apart, in the house style, as layered vector art (`cad/scripts/exploded_view.py`, then `exploded_sheet.py`); `AFD_exploded_view_v1` and `_v2` are the earlier versions, kept for comparison. Also the drawing of the first flinger disc (earlier layout). The rod layout's section sheets are in `cad/previews/`.
+- `design/exploded_view.md` — the exploded view's house style, the options rejected, and its pass/fail checklist for v1, v2 and v3, and what the 44 reference drawings taught.
 - `diagrams/tank_feeder_diagrams.html` — the early mechanical elevation sketch and the feeder-to-phone overview. Open in a browser.
 - `charter/AFD_Charter_Gap_Analysis.xlsx` — what the charter template asks for versus what exists.
 
