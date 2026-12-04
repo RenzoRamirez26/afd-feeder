@@ -59,6 +59,11 @@ void hal_sim_clearJam();
 WebServer   server(80);
 Preferences prefs;
 
+// A type that a function returns or takes is declared here, above the first function. The Arduino build writes a
+// prototype for every function of the sketch above the first one, and a type declared lower down is not known there
+// yet: "does not name a type" (tests/test_firmware_sketch.py checks this; the PC build cannot see it).
+struct RefillCheck { float needGrams; int feedingsLeft; time_t refillAt; bool known; };   // what refillCheck() answers
+
 struct ScheduleEntry { uint8_t hour, minute; bool enabled; uint8_t days, rounds; };   // days: DAY_* bits
 const char *DAY_NAMES[7] = { "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 ScheduleEntry schedule[MAX_SCHEDULE];
@@ -182,7 +187,6 @@ time_t nextRefill(const struct tm &now, time_t nowT) {
 }
 
 // Grams the feedings until the next refill need (plus SPARE_FEEDINGS), and how many feedings the hopper covers.
-struct RefillCheck { float needGrams; int feedingsLeft; time_t refillAt; bool known; };
 RefillCheck refillCheck(float hopperGrams) {
   RefillCheck r = { 0, 0, 0, false };
   struct tm now; if (!nowLocal(now)) return r;
