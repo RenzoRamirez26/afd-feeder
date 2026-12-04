@@ -181,3 +181,89 @@ def test_every_picture_the_readme_shows_is_in_the_repo():
             assert (ROOT / src).is_file(), f"the README shows {src}, which is not in the repo"
     for name in ("AFD_exploded_view.png", "sheet_04_metering_section_a.png", "afd_controller_placement.svg"):
         assert name in readme
+
+
+# ------------------------------------------------------------------------------------------- the spreader's drive, animated
+FILM = ROOT / "docs" / "drawings" / "AFD_spreader_drive.gif"
+FILM_VIEW = ROOT / "cad" / "scripts" / "spreader_drive_view.py"
+
+
+def gif(path):
+    """A GIF read block by block: (width, height, each frame's delay in 1/100 s, times it repeats: 0 is for ever)."""
+    data = path.read_bytes()
+    assert data[:6] in (b"GIF87a", b"GIF89a")
+    width, height = int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+
+    def table(flags):  # bytes of a colour table, if the flags say there is one
+        return 3 * 2 ** ((flags & 7) + 1) if flags & 0x80 else 0
+
+    def past_blocks(i):  # a run of sub-blocks ends with an empty one
+        while data[i]:
+            i += data[i] + 1
+        return i + 1
+
+    i, delays, frames, repeats = 13 + table(data[10]), [], 0, None
+    while data[i] != 0x3B:
+        if data[i] == 0x21:  # an extension
+            if data[i + 1] == 0xF9:
+                delays.append(int.from_bytes(data[i + 4 : i + 6], "little"))
+            elif data[i + 1] == 0xFF and data[i + 3 : i + 14] == b"NETSCAPE2.0":
+                repeats = int.from_bytes(data[i + 16 : i + 18], "little")
+            i = past_blocks(i + 2)
+        else:
+            assert data[i] == 0x2C, "not a GIF block"
+            frames += 1
+            i = past_blocks(i + 10 + table(data[i + 9]) + 1)
+    assert frames == len(delays)
+    return width, height, delays, repeats
+
+
+def film_setting(name):
+    return float(re.search(rf"^{name} = ([\d.]+)", FILM_VIEW.read_text(), re.M).group(1))
+
+
+def test_the_spreader_drive_film_is_one_loop_that_repeats_for_ever():
+    width, height, delays, repeats = gif(FILM)
+    assert (width, height) == (1080, 1080)
+    assert len(delays) == film_setting("FRAMES"), "the GIF is not the frames the view script makes"
+    assert len(set(delays)) == 1 and delays[0] > 0, "every frame is shown for the same time"
+    assert repeats == 0, "the GIF should repeat for ever"
+    sweep = film_setting("SWEEP")
+    rod = (ROOT / "cad" / "layout" / "rod_feeder.py").read_text()
+    vanes = int(re.search(r"^VANES, VANE_H, VANE_T = (\d+)", rod, re.M).group(1))
+    gear, pinion = map(int, re.search(r"^DISC_GEAR_T, DISC_PINION_T = (\d+), (\d+)", rod, re.M).groups())
+    for name, count in (("vanes", vanes), ("gear teeth", gear)):  # the pinion's teeth pass one for one with the gear's
+        assert (sweep * count / 360).is_integer(), f"the {name} would jump where the loop joins"
+    assert gear % pinion == 0, "the film says the pinion turns a whole number of times for each turn of the disc"
+    assert sweep == 180, "four ribs show through the cone, so the picture repeats every half turn, not every sixth"
+    for suffix in (".mp4", ".svg", ".png"):
+        assert FILM.with_suffix(suffix).stat().st_size > 20_000
+
+
+def test_the_spreader_drive_film_says_truly_how_much_slower_it_is():
+    _, _, delays, _ = gif(FILM)
+    shown_rpm = film_setting("SWEEP") / 360 / (sum(delays) / 100) * 60
+    config = (ROOT / "software" / "firmware" / "afd_firmware" / "config.h").read_text()
+    real_rpm = int(re.search(r"#define\s+DISC_RPM\s+(\d+)", config).group(1))
+    still = FILM.with_suffix(".svg").read_text(encoding="utf-8")
+    assert f"shown about {real_rpm / shown_rpm:.0f}× slower than {real_rpm} RPM" in still
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "AFD_spreader_drive.gif" in readme
+    assert f"about {real_rpm / shown_rpm:.0f} times slower than the {real_rpm} RPM" in readme
+    rod = (ROOT / "cad" / "layout" / "rod_feeder.py").read_text()
+    gear, pinion = map(int, re.search(r"^DISC_GEAR_T, DISC_PINION_T = (\d+), (\d+)", rod, re.M).groups())
+    assert f"the pinion turns {gear / pinion:.0f} times" in still and f"{gear} teeth" in still and f"{pinion} teeth" in still
+
+
+def test_the_spreader_drive_still_keeps_the_house_style():
+    still = FILM.with_suffix(".svg").read_text(encoding="utf-8")
+    for tag in ("<image", "<pattern", "<filter", "Gradient", "<mask", "opacity"):
+        assert tag not in still, f"{tag} found: flat tints only"
+    assert set(re.findall(r'font-size="(\d+)"', still)) == {"52", "27", "19"}, "three type sizes"
+    assert 'font-family="Inter,' in still
+    paper = re.search(r'<rect width="1080" height="1080" fill="(#[0-9a-f]{6})"', still).group(1)
+    for colour in set(re.findall(r'<text[^>]*fill="(#[0-9a-f]{6})"', still)):
+        hi, lo = sorted((luminance(colour), luminance(paper)), reverse=True)
+        assert (hi + 0.05) / (lo + 0.05) >= 4.5, f"text in {colour} is too faint on the paper"
+    for name in ("spreader disc", "flywheel ring", "rod", "cover", "sleeve gear", "pinion", "base housing"):
+        assert f">{name}</text>" in still, f"{name} has no label"

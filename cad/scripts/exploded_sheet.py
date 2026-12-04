@@ -262,15 +262,21 @@ AXIS_PART = {
 
 
 # ------------------------------------------------------------------------------------------------------- geometry
-def depth_buffer(meshes, axes, origin, direction, pad=8.0):
-    """Draw triangle meshes into a depth buffer. Returns part id, face tone and depth per pixel, and the frame."""
+def depth_buffer(meshes, axes, origin, direction, pad=8.0, frame=None):
+    """Draw triangle meshes into a depth buffer. Returns part id, face tone and depth per pixel, and the frame.
+
+    frame: (lo, hi) in view mm, to draw several pictures into the same frame; left out, the frame fits the meshes.
+    """
     axes, origin = np.asarray(axes, dtype=np.float64), np.asarray(origin, dtype=np.float64)
     d = np.asarray(direction, dtype=np.float64)
     d /= np.linalg.norm(d)
     right = np.array([1.0, 1.0, 0.0]) / np.sqrt(2.0)  # the model direction that runs to the right on the sheet
     flat = [(v.astype(np.float64) @ axes + origin) for v, _ in meshes]
-    lo = np.min([p.min(0) for p in flat], axis=0) - pad
-    hi = np.max([p.max(0) for p in flat], axis=0) + pad
+    if frame is None:
+        lo = np.min([p.min(0) for p in flat], axis=0) - pad
+        hi = np.max([p.max(0) for p in flat], axis=0) + pad
+    else:
+        lo, hi = (np.asarray(v, dtype=np.float64) for v in frame)
     width, height = int(np.ceil((hi[0] - lo[0]) * R)), int(np.ceil((hi[1] - lo[1]) * R))
     part = np.full((height, width), -1, dtype=np.int16)
     tone = np.zeros((height, width), dtype=np.uint8)

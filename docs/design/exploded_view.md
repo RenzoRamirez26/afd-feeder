@@ -111,6 +111,28 @@ Scored after drawing, in a separate pass. "Test" means `tests/test_cad_modules.p
 | 13 | The drawing is about one thing, and only that thing has the warm colour | fail | fail | pass | yes |
 | 14 | Parts that are not the subject recede (grey) but stay labelled | fail | fail | pass | no |
 
+## The spreader's drive, animated
+
+`docs/drawings/AFD_spreader_drive.gif` and `.mp4` (and one frame as `.svg` and `.png`) show the one part of the feeder
+that turns fast: the disc motor's pinion, the sleeve gear, and the disc with its vanes and flywheel ring. They are made
+by `cad/scripts/spreader_drive_view.py` and `spreader_drive_film.py` from the same model, with the same hidden-line
+edges and flat tints as the sheet.
+
+| Decision | Chosen | Rejected, and why |
+|---|---|---|
+| Where the frames come from | The CAD model, turned 2° a frame by a script | Fusion 360: the model is code, so it would be imported and its joints set by hand, and the film could then differ from the drawings |
+| How the gears are shown | The cover and the disc lifted along the rod, as in the exploded view | A cutaway of the assembled spreader: the cut faces of a turning disc change in every frame and read as flicker |
+| Colours | The `housings` variant: light blue for the base housing, light red for everything else | Lorenzo's choice, to match the slides |
+| Length of the loop | Half a turn of the disc, 90 frames | A sixth of a turn (six vanes): four ribs show through the cone, so the picture repeats only every half turn. The script's check caught it |
+| Speed | 25 frames a second, the disc at 8.3 RPM, and the film says it is about 20 times slower than the real 165 RPM | Real speed: at 165 RPM the vanes and teeth are a blur at any frame rate |
+| Round faces | Cut into flat faces 2° wide for the turning parts, the same as one frame's turn | The still drawing's coarser faces: the edge between two tints would creep with the disc and jump back |
+| Arrows | Two, navy with a paper edge: the disc's turn and the pinion's | An accent colour: the blue and red variant has none, and motion already marks what turns |
+
+What it does not show: the disc motor is inside the housing, and only its pinion and plate are seen. The rod is drawn
+up to the end of its lower length; the upper rod, the hopper and the metering module are left out. The magnets under
+the sleeve gear and the Hall switch that reads them are hidden. The gaps are not to scale. No feed is drawn. Nothing
+has been built.
+
 ## What it does not show
 
 - The gaps between levels are chosen for the sheet. They are not to scale.

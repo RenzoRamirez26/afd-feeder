@@ -18,6 +18,7 @@ help:
 	@echo "  make cad        regenerate STEP/STL for all mockup parts into cad/exports"
 	@echo "  make drawing    regenerate the flinger disc drawing into docs/drawings"
 	@echo "  make modules    the four modules as models, their drawing set and the exploded view (needs text-to-cad's cad)"
+	@echo "  make film       the spreader's drive, animated: docs/drawings/AFD_spreader_drive.gif and .mp4 (needs cad and ffmpeg)"
 	@echo "  make arch       regenerate the architecture diagram (SVG, PDF, draw.io)"
 	@echo "  make bom        regenerate the bill of materials PDF"
 	@echo "  make model      run the feed delivery model: docs/model/RESULTS.md and its plots"
@@ -61,6 +62,10 @@ modules:
 	cad run cad/scripts/exploded_view.py
 	$(PY) cad/scripts/exploded_sheet.py
 	$(PY) docs/drawings/make_previews.py
+
+film:
+	cad run cad/scripts/spreader_drive_view.py
+	$(PY) cad/scripts/spreader_drive_film.py
 
 lint:
 	ruff check software/sim software/tools software/telemetry cad/scripts docs tests hardware/pcb/check_board.py hardware/pcb/route_board.py

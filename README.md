@@ -63,6 +63,11 @@ Feed: Purina AquaMax, sized for anything from 0.5 mm crumble to a 3 mm pellet. T
   <sub><b>Exploded view</b> · the amber band is the path a portion of feed takes, from the fill cap to the spreader's vanes</sub>
 </p>
 
+<p align="center">
+  <a href="docs/drawings/AFD_spreader_drive.mp4"><img src="docs/drawings/AFD_spreader_drive.gif" alt="The spreader's drive turning: the pinion turns the sleeve gear, and the disc with it" width="560"></a><br>
+  <sub><b>Spreader drive</b> · the disc motor's pinion turns the sleeve gear, and the disc with it, three turns to one · the cover and the disc are lifted to show the gears · about 20 times slower than the 165 RPM the firmware is set to hold</sub>
+</p>
+
 ### Drawings
 
 The drawing set is [`docs/drawings/AFD_module_drawings.pdf`](docs/drawings/AFD_module_drawings.pdf): 12 A2 sheets with top, front,
@@ -248,6 +253,7 @@ docs/
 | AFD-005 | Controller Carrier PCB | E | [hardware/pcb](hardware/pcb) |
 | — | Module drawings, 12 sheets | A | [docs/drawings](docs/drawings/AFD_module_drawings.pdf) |
 | — | Exploded view (feed path) and five variants | v3 | [docs/drawings](docs/drawings), [design record](docs/design/exploded_view.md) |
+| — | Spreader drive, animated (GIF, MP4, SVG still) | v1 | [docs/drawings](docs/drawings/AFD_spreader_drive.gif), [design record](docs/design/exploded_view.md#the-spreaders-drive-animated) |
 | — | Project Charter | draft | Claude Docs, linked from [docs/README.md](docs/README.md) |
 | — | Physical Model & Signaling Concept | draft | Claude Docs |
 | — | Mathematical & Physical Model | draft | Claude Docs |

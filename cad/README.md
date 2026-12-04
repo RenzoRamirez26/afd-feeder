@@ -28,6 +28,8 @@ cad run cad/layout/modules.py             # hopper, metering, spreader, base and
 cad run cad/scripts/module_drawings.py    # docs/drawings/AFD_module_drawings.pdf, 12 A2 sheets
 cad run cad/scripts/exploded_view.py      # the exploded view's edges and faces, into cad/previews/_exploded.*
 python3 cad/scripts/exploded_sheet.py     # docs/drawings/AFD_exploded_view.svg, .pdf and .png
+cad run cad/scripts/spreader_drive_view.py   # the spreader's drive, turning: 90 frames of edges, into cad/previews/
+python3 cad/scripts/spreader_drive_film.py   # docs/drawings/AFD_spreader_drive.gif and .mp4, and a still (.svg, .png)
 ```
 
 `modules.py` draws nothing new: it sorts the feeder's 120 parts into the module whose function made them and stops
@@ -60,6 +62,14 @@ The second step is plain Python: it needs `numpy`, `opencv-python-headless` and 
 PDF and PNG, and the Inter font (without Inter it estimates label widths and says so).
 
 ![Exploded view](../docs/drawings/AFD_exploded_view.png)
+
+The animation shows the spreader's drive: the disc motor's pinion (16 teeth) turns the sleeve gear (48 teeth), and the
+disc, its vanes and the flywheel ring turn with it round the fixed rod. The cover and the disc are lifted along the
+rod so the gears show. One loop is half a turn of the disc in 90 frames, played about 20 times slower than the 165 RPM
+the firmware holds. The film script stops unless the loop joins without a jump and the teeth of the two gears never
+overlap. It also needs `ffmpeg`. Each of the two steps takes about five minutes.
+
+![Spreader drive](../docs/drawings/AFD_spreader_drive.gif)
 
 ![Sections](previews/rod_feeder_sections.png)
 ![Plans](previews/rod_feeder_plans.png)
