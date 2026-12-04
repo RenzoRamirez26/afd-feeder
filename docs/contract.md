@@ -75,6 +75,10 @@ The model is `cad/layout/rod_feeder.py`; it asserts the numbers marked *checked*
 
 ## Not checked yet
 
+- **Battery life.** By the model the feeder as drawn lasts about 1.4 days, not the week required: the firmware never sleeps and about 25 mA stays on even if it did. The answer is decided (a clock-run switch on the whole battery and a 7,800 mAh pack, `docs/design/power.md`) but not built into the board, firmware, CAD or BOM, and no current has been measured. First measurement: a meter in place of the fuse, feeder idle; the model says about 70 mA.
+- Whether the DS3231's alarm pin pulls low while the clock runs on its coin cell alone. The power switch depends on it and the datasheet is not plain; it is the first breadboard test.
+- The A3144 Hall switches are specified from 4.5 V and run from 3.3 V. Whether they switch cleanly there is untested; Rev F should feed them 5 V.
+- Q2 (IRF9540N) is specified only at 10 V of gate drive and gets 6.0 to 8.4 V. A rough estimate is 0.4 Ohm on a low pack, which could sag the supply when both motors run. Measure the drop across it at 2 A.
 - Whether a resin rod carries the hanging load (about 3.1 kg of feed plus the feeder).
 - Which AquaMax bag the facility uses. 300 sinks and 400 about half floats, which changes how long the fish need between rounds.
 - Whether 0.3 mm running gaps can be held on a 180 mm resin wheel and a resin shutter. Print the fit test first. If they rub, the fallback is a wider gap with a felt or brush wiper.

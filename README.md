@@ -267,6 +267,7 @@ Each is settled by a bench test, then recorded in [`docs/decisions.md`](docs/dec
 - **The feed.** Which AquaMax bag the facility uses (one sinks, one half floats), and whether fine crumble flows through the 14 mm slots.
 - **The rod.** Whether a resin rod carries the hanging load; the final build uses a metal tube.
 - **Hanging.** One line lets the feeder turn against the disc (about 9 to 14 RPM). Two lines to the eye, or a hook that cannot turn, hold it still.
+- **Battery life.** By the model the feeder as drawn lasts about 1.4 days on a charge, not the week required: the firmware never sleeps. The answer chosen is a power switch run by the clock and a 7,800 mAh pack ([`docs/design/power.md`](docs/design/power.md)); neither is built in yet and no current has been measured.
 - **Power.** Whether the 5 V rail holds when the shutter servo starts; it shares the regulator with the ESP32.
 
 ## Toolchain
